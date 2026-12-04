@@ -128,3 +128,10 @@ R version 4.4.1 (2024-06-14 ucrt)
 | tidyr | 1.3.0 |
 | tidyverse | 2.0.0 |
 
+### Python setup for NSHD organ-age generation
+
+This step used Python 3.8. Run the following command in a terminal with the Python environment activated.
+
+```bash
+python -m pip install organage numpy pandas scipy statsmodels matplotlib seaborn scikit-learn==1.0.2
+```
