@@ -1,12 +1,3 @@
-# Install packages
-pip install organage
-pip install seaborn
-pip install numpy
-pip install matplotlib
-pip install scipy
-pip install os
-pip install scikit-learn==1.0.2
-
 # Load packages
 from organage import OrganAge
 import pandas as pd
