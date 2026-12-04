@@ -96,3 +96,35 @@ R version 4.4.1
 
 Python version 3.8
 
+### R analyses
+
+R version 4.4.1 (2024-06-14 ucrt)
+
+| Package | Version |
+|---|---|
+| broom | 1.0.6 |
+| car | 3.1.2 |
+| caret | 7.0.1 |
+| dplyr | 1.1.4 |
+| ggplot2 | 4.0.1 |
+| ggridges | 0.5.6 |
+| ggsci | 3.0.2 |
+| glmnet | 4.1.8 |
+| haven | 2.5.4 |
+| lmerTest | 3.1.3 |
+| mfp | 1.5.5.1 |
+| mice | 3.16.0 |
+| miceadds | 3.17.44 |
+| mitml | 0.4.5 |
+| openxlsx | 4.2.8 |
+| purrr | 1.0.2 |
+| QRISK3 | 0.6.0 |
+| readxl | 1.4.3 |
+| sandwich | 3.1.0 |
+| scales | 1.4.0 |
+| stringr | 1.5.1 |
+| survival | 3.7.0 |
+| tibble | 3.2.1 |
+| tidyr | 1.3.0 |
+| tidyverse | 2.0.0 |
+
