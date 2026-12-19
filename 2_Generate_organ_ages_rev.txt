@@ -1,0 +1,64 @@
+# ============================================================
+# 2_Generate_organ_ages_rev
+# Purpose: Estimate organ ages from SomaScan v4.1 protein abundances
+# Inputs: prot_final.csv and meta_final.csv
+# Output: organages.csv
+# Author: James Groves
+# Date: 2026-12-19
+# ============================================================
+
+import os
+from pathlib import Path
+
+import pandas as pd
+from organage import OrganAge
+
+
+def read_indexed_csv(path):
+    data = pd.read_csv(path, dtype={"ID": "string"})
+    if "ID" not in data.columns:
+        raise ValueError(f"{path.name} must contain an ID column.")
+
+    # Remove a spreadsheet-style trailing .0 from numeric IDs only.
+    ids = data["ID"].str.strip().str.replace(r"^([0-9]+)\.0$", r"\1", regex=True)
+    if ids.isna().any() or ids.eq("").any():
+        raise ValueError(f"{path.name} contains missing participant IDs.")
+    if ids.duplicated().any():
+        raise ValueError(f"{path.name} contains duplicate IDs after cleaning.")
+
+    return data.assign(ID=ids).set_index("ID")
+
+
+def main():
+    input_dir = Path(os.environ.get("ORGANAGE_INPUT_DIR", "."))
+    output_dir = Path(os.environ.get("ORGANAGE_OUTPUT_DIR", str(input_dir)))
+
+    proteins = read_indexed_csv(input_dir / "prot_final.csv")
+    metadata = read_indexed_csv(input_dir / "meta_final.csv")
+    proteins.columns = proteins.columns.str.replace(".", "-", regex=False)
+    if proteins.columns.has_duplicates:
+        raise ValueError("Protein names are duplicated after replacing dots with hyphens.")
+
+    required = {"Age", "Sex_F"}
+    missing = required.difference(metadata.columns)
+    if missing:
+        raise ValueError(f"meta_final.csv is missing {', '.join(sorted(missing))}.")
+
+    shared_ids = proteins.index.intersection(metadata.index).sort_values()
+    if shared_ids.empty:
+        raise ValueError("The proteomics and metadata files have no participant IDs in common.")
+    print(f"Matched participant IDs: {len(shared_ids)}")
+
+    data = OrganAge.CreateOrganAgeObject()
+    data.add_data(metadata.loc[shared_ids], proteins.loc[shared_ids])
+    data.normalize(assay_version="v4.1")
+    results = data.estimate_organ_ages()
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output_path = output_dir / "organages.csv"
+    results.to_csv(output_path, index=True, index_label="ID")
+    print(f"Saved organ ages for {results.index.nunique()} participants to {output_path}")
+
+
+if __name__ == "__main__":
+    main()
