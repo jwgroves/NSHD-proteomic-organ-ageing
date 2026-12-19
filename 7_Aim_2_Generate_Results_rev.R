@@ -1,37 +1,23 @@
-
 # ============================================================
-# 8_Aim_3_Generate_Results.R
-# Aim 3 analysis: Life course exposures & organ ageing
+# 8_Aim_2_Generate_Results.R
+# Aim 2 analysis: Life course exposures & organ ageing
 # Author: James Groves
-# Date: 2025-08-30
+# Date: 2026-12-19
 # ============================================================
 
 #### SET-UP ####
 
-# Packages
-
 library(tidyverse)
 library(readxl)
 library(broom)
-library(haven)
-library(openxlsx)
-library(glmnet)
 library(mice)
-library(mediation)
-library(survival)
-library(car)
 library(mitml)
 library(miceadds)
-library(lmerTest)
 library(mfp)
-library(medflex)
 
-# Directory
-
-setwd("S:/LHA_JG0923/Revision/")
-
-inp <- file.path(getwd(), "8. Aim 3 - Modifiable risk factor associations")
-out <- file.path(getwd(), "8. Aim 3 - Modifiable risk factor associations")
+# Run from the input directory or set AIM2_INPUT_DIR to its location.
+inp <- Sys.getenv("AIM2_INPUT_DIR", unset = ".")
+out <- Sys.getenv("AIM2_OUTPUT_DIR", unset = "aim2_results")
 
 #### LOAD & PREPARE DATA ####
 
@@ -40,8 +26,6 @@ dataset_all <- read.csv(file.path(inp, "dataset_all.csv"))
 load(file.path(inp, "dataset_inc.RData"))
 
 load(file.path(inp, "imp_data.RData"))
-
-inp <- file.path(getwd(), "8. Aim 3 - Modifiable risk factor associations")
 
 load(file.path(inp, "imp_data_men.RData"))
 
@@ -566,276 +550,6 @@ adv_sex <- bind_rows(
 adv_sex$padj <- p.adjust(adv_sex$p, method="BH")
 adv_sex <- adv_sex %>% rename(lci=`(lower`, uci=`upper)`)
 
-# Healthy subset: Sensitivity analysis for organ age - life course exposure associations
-
-for (organ in organs) {
-  
-  agevariable <- paste0(organ, "Age60")
-  
-  formula1 <- as.formula(paste(agevariable, " ~  lowbwt + chsc + Sex_F + Age60"))
-  
-  models <- with(imputed_data, {
-    f <- formula1
-    environment(f) <- environment()
-    lm(f, subset = disease == 0)
-  })
-  
-  results <- pool(models)
-  tidy_model <- summary(results, conf.int=TRUE)
-  
-  model_name <- paste0("bwt_", organ)
-  ageoutput <- tidy_model[2,]
-  assign(model_name, ageoutput)
-  
-  # Examine Associations with Childhood Social Class
-  formula1 <- as.formula(paste(agevariable, " ~  high_ses + Sex_F + Age60"))
-  
-  models <- with(imputed_data, {
-    f <- formula1
-    environment(f) <- environment()
-    lm(f, subset = disease == 0)
-  })
-  
-  results <- pool(models)
-  tidy_model <- summary(results, conf.int=TRUE)
-  
-  model_name <- paste0("socio_", organ)
-  ageoutput <- tidy_model[2,]
-  assign(model_name, ageoutput)
-  
-  
-  # Examine Associations with Education
-  formula1 <- as.formula(paste(agevariable, "~  obtained_gcse + chsc + Sex_F + Age60"))
-  
-  models <- with(imputed_data, {
-    f <- formula1
-    environment(f) <- environment()
-    lm(f, subset = disease == 0)
-  })
-  
-  results <- pool(models)
-  tidy_model <- summary(results, conf.int=TRUE)
-  
-  model_name <- paste0("gcse_", organ)
-  ageoutput <- tidy_model[2,]
-  assign(model_name, ageoutput)
-  
-  # Examine Associations with Adolescent BMI
-  formula1 <- as.formula(paste(agevariable," ~  adolescent_overweight + chsc + Sex_F + Age60"))
-  
-  models <- with(imputed_data, {
-    f <- formula1
-    environment(f) <- environment()
-    lm(f, subset = disease == 0)
-  })
-  
-  results <- pool(models)
-  tidy_model <- summary(results, conf.int=TRUE)
-  
-  model_name <- paste0("cbmi_", organ)
-  ageoutput <- tidy_model[2,]
-  assign(model_name, ageoutput)
-  
-  # Examine Associations with Smoking
-  formula1 <- as.formula(paste(agevariable," ~ packyrs + chsc + sc1553 + Sex_F + Age60"))
-  
-  models <- with(imputed_data, {
-    f <- formula1
-    environment(f) <- environment()
-    lm(f, subset = disease == 0)
-  })
-  
-  results <- pool(models)
-  tidy_model <- summary(results, conf.int=TRUE)
-  
-  model_name <- paste0("smok_", organ)
-  ageoutput <- tidy_model[2,]
-  assign(model_name, ageoutput)
-  
-  # Examine Associations with Alcohol
-  formula1 <- as.formula(paste(agevariable, "~ alcohol_intake + chsc + sc1553 + Sex_F + Age60"))
-  
-  models <- with(imputed_data, {
-    f <- formula1
-    environment(f) <- environment()
-    lm(f, subset = disease == 0)
-  })
-  
-  results <- pool(models)
-  tidy_model <- summary(results, conf.int=TRUE)
-  
-  model_name <- paste0("alc_", organ)
-  ageoutput <- tidy_model[2,]
-  assign(model_name, ageoutput)
-  
-  # Examine Associations with Activity
-  formula1 <- as.formula(paste(agevariable, "~ active + chsc + sc1553 + Sex_F + Age60"))
-  
-  models <- with(imputed_data, {
-    f <- formula1
-    environment(f) <- environment()
-    lm(f, subset = disease == 0)
-  })
-  
-  results <- pool(models)
-  tidy_model <- summary(results, conf.int=TRUE)
-  
-  model_name <- paste0("act_", organ)
-  ageoutput <- tidy_model[2,]
-  assign(model_name, ageoutput)
-  
-  # Examine Associations with Adversity
-  formula1 <- as.formula(paste(agevariable, "~ adall + Sex_F + Age60"))
-  
-  models <- with(imputed_data, {
-    f <- formula1
-    environment(f) <- environment()
-    lm(f, subset = disease == 0)
-  })
-  
-  results <- pool(models)
-  tidy_model <- summary(results, conf.int=TRUE)
-  
-  model_name <- paste0("adv_", organ)
-  ageoutput <- tidy_model[2,]
-  assign(model_name, ageoutput)
-  
-}
-
-bwt_sens <- bind_rows(
-  "Conventional" = bwt_Conventional,
-  "Brain" = bwt_Brain,
-  "Heart" = bwt_Heart,
-  "Lung" = bwt_Lung,
-  "Liver" = bwt_Liver,
-  "Kidney" = bwt_Kidney,
-  "Immune" = bwt_Immune,
-  "Artery" = bwt_Artery,
-  .id="Organ"
-)
-
-bwt_sens$padj <- p.adjust(bwt_sens$p.value, method="BH")
-
-bwt_sens <- bwt_sens %>% subset(select=-c(term, df))
-bwt_sens <- bwt_sens %>% rename(lci=`2.5 %`, uci=`97.5 %`)
-
-socio_sens <- bind_rows(
-  "Conventional" = socio_Conventional,
-  "Brain" = socio_Brain,
-  "Heart" = socio_Heart,
-  "Lung" = socio_Lung,
-  "Liver" = socio_Liver,
-  "Kidney" = socio_Kidney,
-  "Immune" = socio_Immune,
-  "Artery" = socio_Artery,
-  .id="Organ"
-)
-
-socio_sens$padj <- p.adjust(socio_sens$p.value, method="BH")
-socio_sens <- socio_sens %>% subset(select=-c(term, df))
-socio_sens <- socio_sens %>% rename(lci=`2.5 %`, uci=`97.5 %`)
-
-gcse_sens <- bind_rows(
-  "Conventional" = gcse_Conventional,
-  "Brain" = gcse_Brain,
-  "Heart" = gcse_Heart,
-  "Lung" = gcse_Lung,
-  "Liver" = gcse_Liver,
-  "Kidney" = gcse_Kidney,
-  "Immune" = gcse_Immune,
-  "Artery" = gcse_Artery,
-  .id="Organ"
-)
-
-gcse_sens$padj <- p.adjust(gcse_sens$p.value, method="BH")
-
-gcse_sens <- gcse_sens %>% subset(select=-c(term, df))
-gcse_sens <- gcse_sens %>% rename(lci=`2.5 %`, uci=`97.5 %`)
-
-cbmi_sens <- bind_rows(
-  "Conventional" = cbmi_Conventional,
-  "Brain" = cbmi_Brain,
-  "Heart" = cbmi_Heart,
-  "Lung" = cbmi_Lung,
-  "Liver" = cbmi_Liver,
-  "Kidney" = cbmi_Kidney,
-  "Immune" = cbmi_Immune,
-  "Artery" = cbmi_Artery,
-  .id="Organ"
-)
-
-cbmi_sens$padj <- p.adjust(cbmi_sens$p.value, method="BH")
-
-cbmi_sens <- cbmi_sens %>% subset(select=-c(term, df))
-cbmi_sens <- cbmi_sens %>% rename(lci=`2.5 %`, uci=`97.5 %`)
-
-smoking_sens <- bind_rows(
-  "Conventional" = smok_Conventional,
-  "Brain" = smok_Brain,
-  "Heart" = smok_Heart,
-  "Lung" = smok_Lung,
-  "Liver" = smok_Liver,
-  "Kidney" = smok_Kidney,
-  "Immune" = smok_Immune,
-  "Artery" = smok_Artery,
-  .id="Organ"
-)
-
-smoking_sens$padj <- p.adjust(smoking_sens$p.value, method="BH")
-
-smoking_sens <- smoking_sens %>% subset(select=-c(term, df))
-smoking_sens <- smoking_sens %>% rename(lci=`2.5 %`, uci=`97.5 %`)
-
-alc_sens <- bind_rows(
-  "Conventional" = alc_Conventional,
-  "Brain" = alc_Brain,
-  "Heart" = alc_Heart,
-  "Lung" = alc_Lung,
-  "Liver" = alc_Liver,
-  "Kidney" = alc_Kidney,
-  "Immune" = alc_Immune,
-  "Artery" = alc_Artery,
-  .id="Organ"
-)
-
-alc_sens$padj <- p.adjust(alc_sens$p.value, method="BH")
-
-alc_sens <- alc_sens %>% subset(select=-c(term, df))
-alc_sens <- alc_sens %>% rename(lci=`2.5 %`, uci=`97.5 %`)
-
-act_sens <- bind_rows(
-  "Conventional" = act_Conventional,
-  "Brain" = act_Brain,
-  "Heart" = act_Heart,
-  "Lung" = act_Lung,
-  "Liver" = act_Liver,
-  "Kidney" = act_Kidney,
-  "Immune" = act_Immune,
-  "Artery" = act_Artery,
-  .id="Organ"
-)
-
-act_sens$padj <- p.adjust(act_sens$p.value, method="BH")
-act_sens <- act_sens %>% subset(select=-c(term, df))
-act_sens <- act_sens %>% rename(lci=`2.5 %`, uci=`97.5 %`)
-
-adv_sens <- bind_rows(
-  "Conventional" = adv_Conventional,
-  "Brain" = adv_Brain,
-  "Heart" = adv_Heart,
-  "Lung" = adv_Lung,
-  "Liver" = adv_Liver,
-  "Kidney" = adv_Kidney,
-  "Immune" = adv_Immune,
-  "Artery" = adv_Artery,
-  .id="Organ"
-)
-
-adv_sens$padj <- p.adjust(adv_sens$p.value, method="BH")
-
-adv_sens <- adv_sens %>% subset(select=-c(term, df))
-adv_sens <- adv_sens %>% rename(lci=`2.5 %`, uci=`97.5 %`)
-
 # Non-linearity: Select significant associations to examine
 
 cbmi_res$exposure <- "bmi61u"
@@ -980,7 +694,7 @@ non_lin <- non_lin %>%
   mutate(padj = p.adjust(p_value, method = "BH")) %>%
   ungroup()
 
-# Sensitivity analyses for disease: Life course exposures & organ ages
+# Healthy subset: Life course exposures and organ ages
 
 for (organ in organs) {
   
@@ -1329,7 +1043,7 @@ subset(select=-c(
 
 fit <- with(imputed_data,lm(
 ConventionalAge60 ~ adolescent_overweight + chsc + Sex_F  
-+ sc1553 + ifelse(bmi09>25,1,0) + ifelse(bmi99u>25,1,0)))
++ sc1553 + ifelse(bmi09>25,1,0) + ifelse(bmi99u>25,1,0) + Age60))
 
 adolescent_overweight_53 <- pool(fit)
 
@@ -1524,19 +1238,19 @@ alc_cog <- alc_cog %>%
 
 dataset_all$prot <- ifelse(!is.na(dataset_all$BrainAge60), 1, 0)
 
-sel_36 <- glm(prot ~ I(avalc82u>0) + sex, data = dataset_all)
+sel_36 <- glm(prot ~ I(avalc82u>0) + sex, data = dataset_all, family = binomial())
 
 sel_36 <- tidy(sel_36, conf.int = T)
 
 sel_36 <- sel_36[2, ]
 
-sel_43 <- glm(prot ~ I(avalc89u>0) + sex, data = dataset_all)
+sel_43 <- glm(prot ~ I(avalc89u>0) + sex, data = dataset_all, family = binomial())
 
 sel_43 <- tidy(sel_43, conf.int = T)
 
 sel_43 <- sel_43[2, ]
 
-sel_53 <- glm(prot ~ I(avalc99u>0) + sex, data = dataset_all)
+sel_53 <- glm(prot ~ I(avalc99u>0) + sex, data = dataset_all, family = binomial())
 
 sel_53 <- tidy(sel_53, conf.int = T)
 
@@ -1774,656 +1488,6 @@ pfc_avos <- pfc_avos %>% subset(
   select=-c(b, df, dfcom, fmi, lambda, m, riv, ubar, conf.low, conf.high))
 
 pfc_avos <- pfc_avos[-1,]
-
-#### MEDIATION ANALYSES ####
-
-# Separate mediation analysis (~ 25 minutes to run)
-
-pool_scalar_rubin <- function(qhat, uhat, conf.level = 0.95) {
-  m <- length(qhat)
-  
-  qbar <- mean(qhat, na.rm = TRUE)
-  ubar <- mean(uhat, na.rm = TRUE)
-  b <- var(qhat, na.rm = TRUE)
-  tvar <- ubar + (1 + 1/m) * b
-  se <- sqrt(tvar)
-  
-  if (is.na(b) || b < .Machine$double.eps) {
-    df <- Inf
-  } else {
-    df <- (m - 1) * (1 + ubar / ((1 + 1/m) * b))^2
-  }
-  
-  alpha <- 1 - conf.level
-  crit <- if (is.infinite(df)) qnorm(1 - alpha/2) else qt(1 - alpha/2, df)
-  
-  lci <- qbar - crit * se
-  uci <- qbar + crit * se
-  
-  p <- if (is.infinite(df)) {
-    2 * (1 - pnorm(abs(qbar / se)))
-  } else {
-    2 * (1 - pt(abs(qbar / se), df = df))
-  }
-  
-  data.frame(
-    estimate = qbar,
-    se = se,
-    lci = lci,
-    uci = uci,
-    p = p,
-    stringsAsFactors = FALSE
-  )
-}
-
-mediators <- c("BrainAge60", "HeartAge60",
-               "LungAge60", "LiverAge60", "KidneyAge60",
-               "ImmuneAge60", "ArteryAge60")
-
-pooled_results <- lapply(mediators, function(med) {
-  
-  message("Running:", med)
-  
-  med_list <- lapply(imp_list, function(data) {
-    
-    fit_m <- lm(as.formula(paste(med, "~ protectivefactors_new + Sex_F + Age60")),
-                data = data)
-    
-    fit_y <- glm(as.formula(paste("death ~", med,
-                                  "+ protectivefactors_new + Sex_F + Age60")),
-                 data = data, family = "binomial")
-    
-    mediate(fit_m, fit_y,
-            treat = "protectivefactors_new",
-            mediator = med,
-            sims = 1000)
-  })
-  
-  acme_est <- sapply(med_list, function(x) x$d.avg)
-  ade_est  <- sapply(med_list, function(x) x$z.avg)
-  te_est   <- sapply(med_list, function(x) x$tau.coef)
-  
-  acme_var <- sapply(med_list, function(x)
-    var(as.numeric(unlist(x$d.avg.sims)), na.rm = TRUE))
-  
-  ade_var <- sapply(med_list, function(x)
-    var(as.numeric(unlist(x$z.avg.sims)), na.rm = TRUE))
-  
-  te_var <- sapply(med_list, function(x)
-    var(as.numeric(unlist(x$tau.sims)), na.rm = TRUE))
-  
-  acme_pool <- pool_scalar_rubin(acme_est, acme_var, conf.level = 0.95)
-  ade_pool  <- pool_scalar_rubin(ade_est,  ade_var,  conf.level = 0.95)
-  te_pool   <- pool_scalar_rubin(te_est,   te_var,   conf.level = 0.95)
-  
-  pm_est <- acme_pool$estimate / te_pool$estimate
-  
-  wide <- data.frame(
-    organ = med,
-    
-    ACME_estimate = acme_pool$estimate,
-    ACME_se = acme_pool$se,
-    ACME_p = acme_pool$p,
-    ACME_lci = acme_pool$lci,
-    ACME_uci = acme_pool$uci,
-    
-    ADE_estimate = ade_pool$estimate,
-    ADE_se = ade_pool$se,
-    ADE_p = ade_pool$p,
-    ADE_lci = ade_pool$lci,
-    ADE_uci = ade_pool$uci,
-    
-    TE_estimate = te_pool$estimate,
-    TE_se = te_pool$se,
-    TE_p = te_pool$p,
-    TE_lci = te_pool$lci,
-    TE_uci = te_pool$uci,
-    
-    PM_estimate = pm_est
-  )
-  
-  wide
-})
-
-pooled_results_df <- do.call(rbind, pooled_results)
-
-# Joint mediation analysis
-
-  dat_list <- complete(imputed_data, action = "all")  # list length = m
-  
-  dat_list <- lapply(dat_list, function(d) {
-    d$protect <- as.numeric(as.character(d$protectivefactors_new))
-    d
-  })
-  
-  m <- length(dat_list)
-  
-  mods <- vector("list", m)
-  
-  for (i in seq_len(m)) {
-    
-    d <- dat_list[[i]]
-    
-    med_model <- glm(
-      death ~ protect + LiverAge60 + LungAge60 + BrainAge60 +
-        ImmuneAge60 + HeartAge60 + KidneyAge60 + ArteryAge60 +
-        Age60 + Sex_F,
-      family = binomial(),
-      data = d
-    )
-    
-    expData <- neImpute(med_model, nMed = 6, data = d)
-    
-    mods[[i]] <- neModel(
-      death ~ protect0 + protect1 + Age60 + Sex_F,
-      family = binomial(),
-      expData = expData
-    )
-  }
-  
-  coef_mat <- do.call(rbind, lapply(mods, coef))
-  var_mat  <- do.call(rbind, lapply(mods, function(x) diag(vcov(x))))
-  
-  Qbar <- colMeans(coef_mat)
-  Ubar <- colMeans(var_mat)
-  B    <- apply(coef_mat, 2, var)
-  Tvar <- Ubar + (1 + 1/m) * B
-  SE   <- sqrt(Tvar)
-  
-  joint_results_df <- data.frame(
-    term = names(Qbar),
-    estimate = Qbar,
-    SE = SE,
-    lower = Qbar - 1.96 * SE,
-    upper = Qbar + 1.96 * SE,
-    OR = exp(Qbar),
-    OR_lower = exp(Qbar - 1.96 * SE),
-    OR_upper = exp(Qbar + 1.96 * SE),
-    row.names = NULL
-  )
-  
-  # Leave-one-out mediation: Brain
-  
-  dat_list <- complete(imputed_data, action = "all")  # list length = m
-  
-  dat_list <- lapply(dat_list, function(d) {
-    d$protect <- as.numeric(as.character(d$protectivefactors_new))
-    d
-  })
-  
-  m <- length(dat_list)
-  
-  mods <- vector("list", m)
-  
-  for (i in seq_len(m)) {
-    
-    d <- dat_list[[i]]
-    
-    med_model <- glm(
-      death ~ protect + LiverAge60 + LungAge60 + HeartAge60 +
-        ImmuneAge60 + KidneyAge60 + ArteryAge60 +
-        Age60 + Sex_F,
-      family = binomial(),
-      data = d
-    )
-    
-    expData <- neImpute(med_model, nMed = 6, data = d)
-    
-    mods[[i]] <- neModel(
-      death ~ protect0 + protect1 + Age60 + Sex_F,
-      family = binomial(),
-      expData = expData
-    )
-  }
-  
-  coef_mat <- do.call(rbind, lapply(mods, coef))
-  var_mat  <- do.call(rbind, lapply(mods, function(x) diag(vcov(x))))
-  
-  Qbar <- colMeans(coef_mat)
-  Ubar <- colMeans(var_mat)
-  B    <- apply(coef_mat, 2, var)
-  Tvar <- Ubar + (1 + 1/m) * B
-  SE   <- sqrt(Tvar)
-  
-  brain_results_df <- data.frame(
-    term = names(Qbar),
-    estimate = Qbar,
-    SE = SE,
-    lower = Qbar - 1.96 * SE,
-    upper = Qbar + 1.96 * SE,
-    OR = exp(Qbar),
-    OR_lower = exp(Qbar - 1.96 * SE),
-    OR_upper = exp(Qbar + 1.96 * SE),
-    row.names = NULL
-  )
-  
-# Leave-one-out mediation: Heart
-
-  dat_list <- complete(imputed_data, action = "all")  # list length = m
-  
-  dat_list <- lapply(dat_list, function(d) {
-    d$protect <- as.numeric(as.character(d$protectivefactors_new))
-    d
-  })
-  
-  m <- length(dat_list)
-  
-  mods <- vector("list", m)
-  
-  for (i in seq_len(m)) {
-    
-    d <- dat_list[[i]]
-    
-    med_model <- glm(
-      death ~ protect + LiverAge60 + LungAge60 + BrainAge60 +
-        ImmuneAge60 + KidneyAge60 + ArteryAge60 +
-        Age60 + Sex_F,
-      family = binomial(),
-      data = d
-    )
-    
-    expData <- neImpute(med_model, nMed = 6, data = d)
-    
-    mods[[i]] <- neModel(
-      death ~ protect0 + protect1 + Age60 + Sex_F,
-      family = binomial(),
-      expData = expData
-    )
-  }
-  
-  coef_mat <- do.call(rbind, lapply(mods, coef))
-  var_mat  <- do.call(rbind, lapply(mods, function(x) diag(vcov(x))))
-  
-  Qbar <- colMeans(coef_mat)
-  Ubar <- colMeans(var_mat)
-  B    <- apply(coef_mat, 2, var)
-  Tvar <- Ubar + (1 + 1/m) * B
-  SE   <- sqrt(Tvar)
-  
-  heart_results_df <- data.frame(
-    term = names(Qbar),
-    estimate = Qbar,
-    SE = SE,
-    lower = Qbar - 1.96 * SE,
-    upper = Qbar + 1.96 * SE,
-    OR = exp(Qbar),
-    OR_lower = exp(Qbar - 1.96 * SE),
-    OR_upper = exp(Qbar + 1.96 * SE),
-    row.names = NULL
-  )
-
-  # Leave-one-out mediation: Lung
-  
-  dat_list <- complete(imputed_data, action = "all")  # list length = m
-  
-  dat_list <- lapply(dat_list, function(d) {
-    d$protect <- as.numeric(as.character(d$protectivefactors_new))
-    d
-  })
-  
-  m <- length(dat_list)
-  
-  mods <- vector("list", m)
-  
-  for (i in seq_len(m)) {
-    
-    d <- dat_list[[i]]
-    
-    med_model <- glm(
-      death ~ protect + LiverAge60 + HeartAge60 + BrainAge60 +
-        ImmuneAge60 + KidneyAge60 + ArteryAge60 +
-        Age60 + Sex_F,
-      family = binomial(),
-      data = d
-    )
-    
-    expData <- neImpute(med_model, nMed = 6, data = d)
-    
-    mods[[i]] <- neModel(
-      death ~ protect0 + protect1 + Age60 + Sex_F,
-      family = binomial(),
-      expData = expData
-    )
-  }
-  
-  coef_mat <- do.call(rbind, lapply(mods, coef))
-  var_mat  <- do.call(rbind, lapply(mods, function(x) diag(vcov(x))))
-  
-  Qbar <- colMeans(coef_mat)
-  Ubar <- colMeans(var_mat)
-  B    <- apply(coef_mat, 2, var)
-  Tvar <- Ubar + (1 + 1/m) * B
-  SE   <- sqrt(Tvar)
-  
-  lung_results_df <- data.frame(
-    term = names(Qbar),
-    estimate = Qbar,
-    SE = SE,
-    lower = Qbar - 1.96 * SE,
-    upper = Qbar + 1.96 * SE,
-    OR = exp(Qbar),
-    OR_lower = exp(Qbar - 1.96 * SE),
-    OR_upper = exp(Qbar + 1.96 * SE),
-    row.names = NULL
-  )
-  
-  # Leave-one-out mediation: Liver
-  
-  dat_list <- complete(imputed_data, action = "all")  # list length = m
-  
-  dat_list <- lapply(dat_list, function(d) {
-    d$protect <- as.numeric(as.character(d$protectivefactors_new))
-    d
-  })
-  
-  m <- length(dat_list)
-  
-  mods <- vector("list", m)
-  
-  for (i in seq_len(m)) {
-    
-    d <- dat_list[[i]]
-    
-    med_model <- glm(
-      death ~ protect + LungAge60 + HeartAge60 + BrainAge60 +
-        ImmuneAge60 + KidneyAge60 + ArteryAge60 +
-        Age60 + Sex_F,
-      family = binomial(),
-      data = d
-    )
-    
-    expData <- neImpute(med_model, nMed = 6, data = d)
-    
-    mods[[i]] <- neModel(
-      death ~ protect0 + protect1 + Age60 + Sex_F,
-      family = binomial(),
-      expData = expData
-    )
-  }
-  
-  coef_mat <- do.call(rbind, lapply(mods, coef))
-  var_mat  <- do.call(rbind, lapply(mods, function(x) diag(vcov(x))))
-  
-  Qbar <- colMeans(coef_mat)
-  Ubar <- colMeans(var_mat)
-  B    <- apply(coef_mat, 2, var)
-  Tvar <- Ubar + (1 + 1/m) * B
-  SE   <- sqrt(Tvar)
-  
-  liver_results_df <- data.frame(
-    term = names(Qbar),
-    estimate = Qbar,
-    SE = SE,
-    lower = Qbar - 1.96 * SE,
-    upper = Qbar + 1.96 * SE,
-    OR = exp(Qbar),
-    OR_lower = exp(Qbar - 1.96 * SE),
-    OR_upper = exp(Qbar + 1.96 * SE),
-    row.names = NULL
-  )
-  
-  # Leave-one-out mediation: Kidney
-  
-  dat_list <- complete(imputed_data, action = "all")  # list length = m
-  
-  dat_list <- lapply(dat_list, function(d) {
-    d$protect <- as.numeric(as.character(d$protectivefactors_new))
-    d
-  })
-  
-  m <- length(dat_list)
-  
-  mods <- vector("list", m)
-  
-  for (i in seq_len(m)) {
-    
-    d <- dat_list[[i]]
-    
-    med_model <- glm(
-      death ~ protect + LungAge60 + HeartAge60 + BrainAge60 +
-        ImmuneAge60 + LiverAge60 + ArteryAge60 +
-        Age60 + Sex_F,
-      family = binomial(),
-      data = d
-    )
-    
-    expData <- neImpute(med_model, nMed = 6, data = d)
-    
-    mods[[i]] <- neModel(
-      death ~ protect0 + protect1 + Age60 + Sex_F,
-      family = binomial(),
-      expData = expData
-    )
-  }
-  
-  coef_mat <- do.call(rbind, lapply(mods, coef))
-  var_mat  <- do.call(rbind, lapply(mods, function(x) diag(vcov(x))))
-  
-  Qbar <- colMeans(coef_mat)
-  Ubar <- colMeans(var_mat)
-  B    <- apply(coef_mat, 2, var)
-  Tvar <- Ubar + (1 + 1/m) * B
-  SE   <- sqrt(Tvar)
-  
-  kidney_results_df <- data.frame(
-    term = names(Qbar),
-    estimate = Qbar,
-    SE = SE,
-    lower = Qbar - 1.96 * SE,
-    upper = Qbar + 1.96 * SE,
-    OR = exp(Qbar),
-    OR_lower = exp(Qbar - 1.96 * SE),
-    OR_upper = exp(Qbar + 1.96 * SE),
-    row.names = NULL
-  )
-  
-  # Leave-one-out mediation: Immune
-  
-  dat_list <- complete(imputed_data, action = "all")  # list length = m
-  
-  dat_list <- lapply(dat_list, function(d) {
-    d$protect <- as.numeric(as.character(d$protectivefactors_new))
-    d
-  })
-  
-  m <- length(dat_list)
-  
-  mods <- vector("list", m)
-  
-  for (i in seq_len(m)) {
-    
-    d <- dat_list[[i]]
-    
-    med_model <- glm(
-      death ~ protect + LungAge60 + HeartAge60 + BrainAge60 +
-        KidneyAge60 + LiverAge60 + ArteryAge60 +
-        Age60 + Sex_F,
-      family = binomial(),
-      data = d
-    )
-    
-    expData <- neImpute(med_model, nMed = 6, data = d)
-    
-    mods[[i]] <- neModel(
-      death ~ protect0 + protect1 + Age60 + Sex_F,
-      family = binomial(),
-      expData = expData
-    )
-  }
-  
-  coef_mat <- do.call(rbind, lapply(mods, coef))
-  var_mat  <- do.call(rbind, lapply(mods, function(x) diag(vcov(x))))
-  
-  Qbar <- colMeans(coef_mat)
-  Ubar <- colMeans(var_mat)
-  B    <- apply(coef_mat, 2, var)
-  Tvar <- Ubar + (1 + 1/m) * B
-  SE   <- sqrt(Tvar)
-  
-  immune_results_df <- data.frame(
-    term = names(Qbar),
-    estimate = Qbar,
-    SE = SE,
-    lower = Qbar - 1.96 * SE,
-    upper = Qbar + 1.96 * SE,
-    OR = exp(Qbar),
-    OR_lower = exp(Qbar - 1.96 * SE),
-    OR_upper = exp(Qbar + 1.96 * SE),
-    row.names = NULL
-  )
-
-  # Leave-one-out mediation: Artery
-  
-  dat_list <- complete(imputed_data, action = "all")  # list length = m
-  
-  dat_list <- lapply(dat_list, function(d) {
-    d$protect <- as.numeric(as.character(d$protectivefactors_new))
-    d
-  })
-  
-  m <- length(dat_list)
-  
-  mods <- vector("list", m)
-  
-  for (i in seq_len(m)) {
-    
-    d <- dat_list[[i]]
-    
-    med_model <- glm(
-      death ~ protect + LungAge60 + HeartAge60 + BrainAge60 +
-        KidneyAge60 + LiverAge60 + ImmuneAge60 +
-        Age60 + Sex_F,
-      family = binomial(),
-      data = d
-    )
-    
-    expData <- neImpute(med_model, nMed = 6, data = d)
-    
-    mods[[i]] <- neModel(
-      death ~ protect0 + protect1 + Age60 + Sex_F,
-      family = binomial(),
-      expData = expData
-    )
-  }
-  
-  coef_mat <- do.call(rbind, lapply(mods, coef))
-  var_mat  <- do.call(rbind, lapply(mods, function(x) diag(vcov(x))))
-  
-  Qbar <- colMeans(coef_mat)
-  Ubar <- colMeans(var_mat)
-  B    <- apply(coef_mat, 2, var)
-  Tvar <- Ubar + (1 + 1/m) * B
-  SE   <- sqrt(Tvar)
-  
-  artery_results_df <- data.frame(
-    term = names(Qbar),
-    estimate = Qbar,
-    SE = SE,
-    lower = Qbar - 1.96 * SE,
-    upper = Qbar + 1.96 * SE,
-    OR = exp(Qbar),
-    OR_lower = exp(Qbar - 1.96 * SE),
-    OR_upper = exp(Qbar + 1.96 * SE),
-    row.names = NULL
-  )
-  
-med_joint <- joint_results_df[3, ] 
-med_joint$term <- "joint"
-  
-med_brain <- brain_results_df[3, ] 
-med_brain$term <- "brain"
-
-med_heart <- heart_results_df[3, ] 
-med_heart$term <- "heart"
-
-med_lung <- lung_results_df[3, ] 
-med_lung$term <- "lung"
-
-med_liver <- liver_results_df[3, ] 
-med_liver$term <- "liver"
-
-med_kidney <- kidney_results_df[3, ] 
-med_kidney$term <- "kidney"
-
-med_immune <- immune_results_df[3, ] 
-med_immune$term <- "immune"
-
-med_artery <- artery_results_df[3, ] 
-med_artery$term <- "artery"
-
-med_cross <- rbind(med_joint, med_brain, med_heart, med_lung,
-                   med_liver, med_kidney, med_immune, med_artery)
-
-full_indirect <- med_joint$estimate
-
-med_cross$prop_drop <- (full_indirect - med_cross$estimate) / full_indirect
-  
-# AVOS & mediation
-
-  mediators <- c("avos")
-  
-  avos_results_df <- lapply(mediators, function(med) {
-    
-    message("Running:", med)
-    
-    med_list <- lapply(imp_list, function(data) {
-      
-      fit_m <- lm(as.formula(paste(med, "~ protectivefactors_new + Sex_F + Age600")), 
-                  data = data)
-      
-      fit_y <- glm(as.formula(paste("death ~", med, 
-                                    "+ protectivefactors_new + Sex_F + Age60")),
-                   data = data, family = "binomial")
-      
-      mediate(fit_m, fit_y,
-              treat    = "protectivefactors_new",
-              mediator = med,
-              sims     = 1000)
-    })
-    
-    acme_est <- sapply(med_list, function(x) x$d.avg)
-    ade_est  <- sapply(med_list, function(x) x$z.avg)
-    te_est   <- sapply(med_list, function(x) x$tau.coef)
-    pm_est <- sapply(med_list, function(x) {
-      r <- as.numeric(unlist(x$d.avg.sims)) / as.numeric(unlist(x$tau.sims))
-      mean(r)})
-    
-    m <- length(med_list)
-    
-    ests <- lapply(seq_len(m), function(i)
-      c(ACME=acme_est[i], ADE=ade_est[i], TE=te_est[i], PM=pm_est[i]))
-    
-    vars <- lapply(seq_len(m), function(i){
-      x <- med_list[[i]]
-      ACME=as.numeric(unlist(x$d.avg.sims))
-      ADE=as.numeric(unlist(x$z.avg.sims)) 
-      TE=as.numeric(unlist(x$tau.sims))
-      PM=ACME/TE
-      cov(cbind(ACME=ACME, ADE=ADE, TE=TE, PM=PM), use="complete.obs")
-    })
-    
-    out <- testEstimates(qhat=ests, uhat=vars, conf.level=0.95)
-    
-    all <- out$estimates %>%
-      as.data.frame() %>%
-      rownames_to_column("term") %>%
-      mutate(term = sub("\\..*", "", term),
-             lci = Estimate - qt(.975, df) * `Std.Error`,
-             uci = Estimate + qt(.975, df) * `Std.Error`,
-             p   = `P(>|t|)`) %>%
-      dplyr::select(term, estimate = Estimate, se = `Std.Error`, p, lci, uci)
-    
-    wide <- all %>%
-      pivot_wider(names_from = term, 
-                  values_from = c(estimate, se, p, lci, uci),
-                  names_glue = "{term}_{.value}") %>%
-      mutate(organ=med, .before=1)
-    
-    wide
-    
-  })
-  
-  avos_results_df <- as.data.frame(avos_results_df)
 
 #### PROTEIN LEVEL ANALYSIS ####
 
@@ -2848,238 +1912,109 @@ pooled_immune_act <- pooled_immune_act[, c("Entrez Gene Name", "Target Full Name
 
 pooled_immune_act <- pooled_immune_act %>% arrange(p)
 
-#### OUTPUT FILES ####
+#### SAVE RESULTS ####
 
-# Aim 3 Supplementary Tables
+dir.create(out, recursive = TRUE, showWarnings = FALSE)
 
-res <- createWorkbook()
+aim2_tables <- list(
+  "Primary associations" = bind_rows(
+    "Low birthweight" = bwt_res,
+    "Childhood socioeconomic status" = socio_res,
+    "Educational attainment" = gcse_res,
+    "Adolescent overweight" = cbmi_res,
+    "Smoking" = smoking_res,
+    "Alcohol intake" = alc_res,
+    "Physical activity" = act_res,
+    "Life course adversity" = adv_res,
+    .id = "Exposure"
+  ),
+  "Sex interactions" = bind_rows(
+    "Low birthweight" = bwt_sex,
+    "Childhood socioeconomic status" = socio_sex,
+    "Educational attainment" = gcse_sex,
+    "Adolescent overweight" = cbmi_sex,
+    "Smoking" = smoking_sex,
+    "Alcohol intake" = alc_sex,
+    "Physical activity" = act_sex,
+    "Life course adversity" = adv_sex,
+    .id = "Exposure"
+  ),
+  "Healthy subset" = bind_rows(
+    "Low birthweight" = bwt_sens,
+    "Childhood socioeconomic status" = socio_sens,
+    "Educational attainment" = gcse_sens,
+    "Adolescent overweight" = cbmi_sens,
+    "Smoking" = smoking_sens,
+    "Alcohol intake" = alc_sens,
+    "Physical activity" = act_sens,
+    "Life course adversity" = adv_sens,
+    .id = "Exposure"
+  ),
+  "Non-linearity tests" = non_lin,
+  "Adolescent and adult BMI" = bind_rows(
+    "63" = adolescent_overweight_63,
+    "53 and 63" = adolescent_overweight_53,
+    "43, 53 and 63" = adolescent_overweight_43,
+    "36, 43, 53 and 63" = adolescent_overweight_36,
+    .id = "Adult BMI assessment ages"
+  ),
+  "Physical activity" = activity_dose,
+  "Adversity components" = adversity_multivariable,
+  "Smoking cessation" = pooled_smok,
+  "Education associations" = bind_rows(
+    "All participants" = edu_pooled,
+    "Men" = edu_men,
+    "Women" = edu_women,
+    .id = "Group"
+  ),
+  "Education counts" = bind_rows(
+    "Men" = edu_n_men,
+    "Women" = edu_n_women,
+    .id = "Group"
+  ),
+  "Alcohol and education" = alc_edu,
+  "Alcohol and occupation" = alc_prof,
+  "Alcohol and cognition" = alc_cog,
+  "Alcohol and sample inclusion" = alc_sel %>%
+    mutate(assessment_age = c(36, 43, 53), .before = 1),
+  "Alcohol cessation" = bind_rows(
+    "All participants" = alc_stop,
+    "With prevalent disease" = stop_dis,
+    "Without prevalent disease" = stop_heal,
+    .id = "Group"
+  ),
+  "Life course exposures and AVOS" = lc_avos,
+  "FLEC distribution" = pf_averagedvalues,
+  "FLEC and Conventional ageing" = pfc_Conv %>%
+    rename(odds_ratio = hr),
+  "FLEC and multi-organ ageing" = pfc_multi %>%
+    rename(odds_ratio = hr),
+  "FLEC and AVOS" = pfc_avos %>%
+    rename(
+      exp_estimate = hr,
+      exp_lower_ci = lower_ci,
+      exp_upper_ci = upper_ci
+    ),
+  "Factors and Conventional ageing" = pooled_conv,
+  "Factors and multi-organ ageing" = pooled_multiorgan,
+  "Liver proteins and overweight" = pooled_liver_ow,
+  "Kidney proteins and smoking" = pooled_kidney_sm,
+  "Immune proteins and activity" = pooled_immune_act,
+  "Brain proteins and alcohol" = bind_rows(
+    "36" = pooled_df_82,
+    "43" = pooled_df_89,
+    "53" = pooled_df_99,
+    "63" = pooled_df_09,
+    "Overall" = pooled_df_ov,
+    .id = "Alcohol assessment age"
+  )
+)
 
-# ST17.Organ ageing & life course exposures
-addWorksheet(res, "ST17.Organs & life course")
-writeData(res, "ST17.Organs & life course", bwt_res, startRow=2)
-writeData(res, "ST17.Organs & life course", socio_res, startRow=13)
-writeData(res, "ST17.Organs & life course", gcse_res, startRow=24)
-writeData(res, "ST17.Organs & life course", cbmi_res, startRow=35)
-writeData(res, "ST17.Organs & life course", smoking_res, startRow=47)
-writeData(res, "ST17.Organs & life course", alc_res, startRow=59)
-writeData(res, "ST17.Organs & life course", act_res, startRow=71)
-writeData(res, "ST17.Organs & life course", adv_res, startRow=83)
-
-# ST18. Sex interactions for life course exposures
-addWorksheet(res, "ST18.Sex interactions")
-writeData(res, "ST18.Sex interactions", bwt_sex, startRow=2)
-writeData(res, "ST18.Sex interactions", socio_sex, startRow=13)
-writeData(res, "ST18.Sex interactions", gcse_sex, startRow=24)
-writeData(res, "ST18.Sex interactions", cbmi_sex, startRow=35)
-writeData(res, "ST18.Sex interactions", smoking_sex, startRow=47)
-writeData(res, "ST18.Sex interactions", alc_sex, startRow=59)
-writeData(res, "ST18.Sex interactions", act_sex, startRow=71)
-writeData(res, "ST18.Sex interactions", adv_sex, startRow=83)
-
-# ST18. Education
-addWorksheet(res, "ST18.Education")
-writeData(res, "ST18.Education", edu_pooled)
-writeData(res, "ST18.Education", edu_men, startRow = 10)
-writeData(res, "ST18.Education", edu_women, startRow = 20)
-
-# ST19. Non-linearity tests
-addWorksheet(res, "ST19.Non-linearity")
-writeData(res, "ST19.Non-linearity", non_lin)
-
-# ST20. Organs & exposures sensitivity
-addWorksheet(res, "ST20.Exposures sensitivity")
-writeData(res, "ST20.Exposures sensitivity", bwt_sens, startRow=2)
-writeData(res, "ST20.Exposures sensitivity", socio_sens, startRow=13)
-writeData(res, "ST20.Exposures sensitivity", gcse_sens, startRow=24)
-writeData(res, "ST20.Exposures sensitivity", cbmi_sens, startRow=35)
-writeData(res, "ST20.Exposures sensitivity", smoking_sens, startRow=47)
-writeData(res, "ST20.Exposures sensitivity", alc_sens, startRow=59)
-writeData(res, "ST20.Exposures sensitivity", act_sens, startRow=71)
-writeData(res, "ST20.Exposures sensitivity", adv_sens, startRow=83)
-
-# ST22. Adolescent overweight & liver proteins
-#addWorksheet(res, "ST22.Liver proteins - ad overweight")
-#writeData(res, "ST22.Liver proteins - ad overweight", pooled_liver_ow)
-
-# ST23: Smoking & kidney proteins
-#addWorksheet(res, "ST23.Kidney proteins - smoking")
-#writeData(res, "ST23.Kidney proteins - smoking", pooled_kidney_sm)
-
-# ST24: Activity & immune proteins
-#addWorksheet(res, "ST24.Immune proteins - activity")
-#writeData(res, "ST24.Immune proteins - activity", pooled_immune_act)
-
-# ST26: Alcohol & social advantage
-addWorksheet(res, "ST26.Alcohol & social advantage")
-writeData(res, "ST26.Alcohol & social advantage", alc_edu)
-writeData(res, "ST26.Alcohol & social advantage", alc_prof, startRow = 20)
-writeData(res, "ST26.Alcohol & social advantage", alc_cog, startRow = 40)
-
-# ST27: Alcohol & selection
-addWorksheet(res, "ST27.Alcohol & selection")
-writeData(res, "ST27.Alcohol & selection", alc_sel)
-
-# ST28: Alcohol & stopping
-addWorksheet(res, "ST28.Alcohol & stopping")
-writeData(res, "ST28.Alcohol & stopping", alc_stop_dis)
-
-# ST30: Alcohol & brain proteins
-#addWorksheet(res, "ST30.Brain proteins - alcohol")
-#writeData(res, "ST30.Brain proteins - alcohol", pooled_df_82, startRow=2, startCol=1)
-#writeData(res, "ST30.Brain proteins - alcohol", pooled_df_89, startRow=2, startCol=12)
-#writeData(res, "ST30.Brain proteins - alcohol", pooled_df_99, startRow=2, startCol=17)
-#writeData(res, "ST30.Brain proteins - alcohol", pooled_df_09, startRow=2, startCol=22)
-#writeData(res, "ST30.Brain proteins - alcohol", pooled_df_ov, startRow=2, startCol=27)
-
-# ST32: AVOS & life course exposures
-addWorksheet(res, "ST32.AVOS & life course")
-writeData(res, "ST32.AVOS & life course", lc_avos)
-
-# ST33: PFC distributions
-addWorksheet(res, "ST33.PFC distributions")
-writeData(res, "ST33.PFC distributions", pf_averagedvalues)
-
-# ST34: Extreme ageing & PFS
-addWorksheet(res, "ST34.PFC risk for ageing")
-writeData(res, "ST34.PFC risk for ageing", pfc_Conv)
-writeData(res, "ST34.PFC risk for ageing", pfc_multi, startRow = 10)
-
-# ST35: AVOS & PFC
-addWorksheet(res, "ST35.AVOS & PFC")
-writeData(res, "ST35.AVOS & PFC", pfc_avos)
-
-# ST36: Separate organ mediation
-addWorksheet(res, "Seperate organ mediation")
-writeData(res, "Seperate organ mediation", pooled_results_df)
-
-# ST37: Joint organ mediation
-addWorksheet(res, "ST37.Joint organ mediation")
-writeData(res, "ST37.Joint organ mediation", med_cross)
-
-# ST39: AVOS mediation
-addWorksheet(res, "ST39.AVOS mediation")
-writeData(res, "ST39.AVOS mediation", avos_results_df)
-
-# Save
-saveWorkbook(
-res,
-file.path(out,"Aim_3_ST.xlsx"),
-overwrite=TRUE)
-
-# Source code files
-
-sc <- createWorkbook()
-
-# Fig 3a, 3b
-addWorksheet(sc, "Fig 3a, 3b")
-writeData(sc, "Fig 3a, 3b", bwt_res, startRow=2)
-writeData(sc, "Fig 3a, 3b", socio_res, startRow=13)
-writeData(sc, "Fig 3a, 3b", gcse_res, startRow=24)
-writeData(sc, "Fig 3a, 3b", cbmi_res, startRow=35)
-writeData(sc, "Fig 3a, 3b", smoking_res, startRow=47)
-writeData(sc, "Fig 3a, 3b", alc_res, startRow=59)
-writeData(sc, "Fig 3a, 3b", act_res, startRow=71)
-writeData(sc, "Fig 3a, 3b", adv_res, startRow=83)
-
-# Fig 4a
-addWorksheet(sc, "Fig 4a")
-writeData(sc, "Fig 4a", adolescent_overweight_63, startRow=2)
-writeData(sc, "Fig 4a", adolescent_overweight_53, startRow=7)
-writeData(sc, "Fig 4a", adolescent_overweight_43, startRow=12)
-writeData(sc, "Fig 4a", adolescent_overweight_36, startRow=17)
-
-# Fig 4b
-addWorksheet(sc, "Fig 4b")
-writeData(sc, "Fig 4b", activity_dose)
-
-# Fig 4c
-addWorksheet(sc, "Fig 4c")
-writeData(sc, "Fig 4c", adversity_multivariable)
-
-# Fig 4d
-addWorksheet(sc, "Fig 4d")
-writeData(sc, "Fig 4d", pooled_smok)
-
-# Fig 4e
-addWorksheet(sc, "Fig 4e")
-writeData(sc, "Fig 4e", edu_pooled)
-writeData(sc, "Fig 4e", edu_men, startRow = 10)
-writeData(sc, "Fig 4e", edu_women, startRow = 20) 
-writeData(sc, "Fig 4e", edu_n_men, startRow = 30)
-writeData(sc, "Fig 4e", edu_n_women, startRow = 40)
-
-# Fig 5b
-addWorksheet(sc, "Fig 5b")
-writeData(sc, "Fig 5b", pf_averagedvalues)
-
-# Fig 5c, 5d
-addWorksheet(sc, "Fig 5c, 5d")
-writeData(sc, "Fig 5c, 5d", pfs_Conv)
-writeData(sc, "Fig 5c, 5d", pfs_multi, startRow=10, startCol=1)
-
-# Fig 5e, 5f
-addWorksheet(sc, "Fig 5e, 5f")
-writeData(sc, "Fig 5e, 5f", pooled_conv, startRow=2)
-writeData(sc, "Fig 5e, 5f", pooled_multiorgan, startRow=7)
-
-# Fig 6a
-addWorksheet(sc, "Fig 6a")
-writeData(sc, "Fig 6a", joint_results_df)
-
-# Fig 6b
-addWorksheet(sc, "Fig 6b")
-writeData(res, "Fig 6b", med_cross)
-
-# Ext data Fig 4d
-addWorksheet(sc, "Ext data Fig 4d")
-writeData(sc, "Ext data Fig 4d", lc_avos)
-
-# Ext data Fig 4e
-addWorksheet(sc, "Ext data Fig 4e")
-writeData(sc, "Ext data Fig 4e", pfc_avos)
-
-# Ext data Fig 7a
-addWorksheet(sc, "Ext data Fig 3a")
-writeData(sc, "Ext data Fig 3a", pooled_liver_ow)
-
-# Ext data Fig 7b
-addWorksheet(sc, "Ext data Fig 3b")
-writeData(sc, "Ext data Fig 3b", pooled_kidney_sm)
-
-# Ext data Fig 7c
-addWorksheet(sc, "Ext data Fig 3c")
-writeData(sc, "Ext data Fig 3c", pooled_immune_act)
-
-# Ext data Fig 7a
-addWorksheet(sc, "Ext data Fig 4a")
-writeData(sc, "Ext data Fig 4a", brain_alcohol_controlled)
-
-# Ext data Fig 8c
-addWorksheet(sc, "Ext data Fig 8c")
-writeData(sc, "Ext data Fig 8c", alc_edu)
-
-# Ext data Fig 8d
-addWorksheet(sc, "Ext data Fig 8d")
-writeData(sc, "Ext data Fig 8d", alc_sel)
-
-# Ext data Fig 8e
-addWorksheet(sc, "Ext data Fig 8e")
-writeData(sc, "Ext data Fig 8e", alc_stop_all)
-writeData(sc, "Ext data Fig 8e", alc_stop_dis, startRow = 10)
-
-# Ext data Fig 8g
-addWorksheet(sc, "Ext data Fig 4c")
-writeData(sc, "Ext data Fig 8g", pooled_df_82, startRow=2, startCol=1)
-writeData(sc, "Ext data Fig 8g", pooled_df_89, startRow=2, startCol=12)
-writeData(sc, "Ext data Fig 8g", pooled_df_99, startRow=2, startCol=17)
-writeData(sc, "Ext data Fig 8g", pooled_df_09, startRow=2, startCol=22)
-writeData(sc, "Ext data Fig 8g", pooled_df_ov, startRow=2, startCol=27)
-
-# Save
-saveWorkbook(
-sc, 
-file.path(out,"SC_Aim_3.xlsx"), 
-overwrite=TRUE)
+openxlsx::write.xlsx(
+  aim2_tables,
+  file = file.path(out, "Aim_2_results.xlsx"),
+  overwrite = TRUE
+)
 
 #### VISUALISATION ####
 
@@ -3110,7 +2045,7 @@ p1 <- ggplot(grid, aes(x = avalc82u, y = fit)) +
   coord_cartesian(xlim = c(0, 20), ylim = c(-5, 5)) +
   theme_classic()
 
-ggsave(filename=paste0("S:/LHA_JG0923/Revision/Final_export/brain_36.pdf"), plot=p1, width = 4, height = 4)
+ggsave(filename = file.path(out, "brain_36.pdf"), plot=p1, width = 4, height = 4)
 
 # Non-linearity plot for Alcohol & brain age: Age 43
 
@@ -3139,7 +2074,7 @@ p2 <- ggplot(grid, aes(x = avalc89u, y = fit)) +
   coord_cartesian(xlim = c(0, 20), ylim = c(-5, 5)) +
   theme_classic()
 
-ggsave(filename=paste0("S:/LHA_JG0923/Revision/Final_export/brain_43.pdf"), plot=p2, width = 4, height = 4)
+ggsave(filename = file.path(out, "brain_43.pdf"), plot=p2, width = 4, height = 4)
 
 # Non-linearity plot for Alcohol & brain age: Age 53
 
@@ -3168,7 +2103,7 @@ p1 <- ggplot(grid, aes(x = avalc99u, y = fit)) +
   coord_cartesian(xlim = c(0, 20), ylim = c(-5, 5)) +
   theme_classic()
 
-ggsave(filename=paste0("S:/LHA_JG0923/Revision/Final_export/brain_53.pdf"), plot=p1, width = 4, height = 4)
+ggsave(filename = file.path(out, "brain_53.pdf"), plot=p1, width = 4, height = 4)
 
 # Non-linearity plot for Alcohol & brain age: Age 63
 
@@ -3197,7 +2132,7 @@ p2 <- ggplot(grid, aes(x = avalc09u, y = fit)) +
   coord_cartesian(xlim = c(0, 20), ylim = c(-5, 5)) +
   theme_classic()
 
-ggsave(filename=paste0("S:/LHA_JG0923/Revision/Final_export/brain_63.pdf"), plot=p2, width = 4, height = 4)
+ggsave(filename = file.path(out, "brain_63.pdf"), plot=p2, width = 4, height = 4)
 
 # Non-linearity plot for Smoking & Conv age: Age 36
 
@@ -3226,7 +2161,7 @@ p1 <- ggplot(grid, aes(x = packyr3136, y = fit)) +
   coord_cartesian(xlim = c(0, 15), ylim = c(-5, 5)) +
   theme_classic()
 
-ggsave(filename=paste0("S:/LHA_JG0923/Revision/Final_export/c_smoking_36.pdf"), plot=p1, width = 4, height = 4)
+ggsave(filename = file.path(out, "c_smoking_36.pdf"), plot=p1, width = 4, height = 4)
 
 # Non-linearity plot for Smoking & Conv age: Age 43
 
@@ -3255,7 +2190,7 @@ p1 <- ggplot(grid, aes(x = packyr3643, y = fit)) +
   coord_cartesian(xlim = c(0, 15), ylim = c(-5, 5)) +
   theme_classic()
 
-ggsave(filename=paste0("S:/LHA_JG0923/Revision/Final_export/c_smoking_43.pdf"), plot=p1, width = 4, height = 4)
+ggsave(filename = file.path(out, "c_smoking_43.pdf"), plot=p1, width = 4, height = 4)
 
 # Non-linearity plot for Smoking & Conv age: Age 53
 
@@ -3284,7 +2219,7 @@ p1 <- ggplot(grid, aes(x = packyr4353, y = fit)) +
   coord_cartesian(xlim = c(0, 15), ylim = c(-5, 5)) +
   theme_classic()
 
-ggsave(filename=paste0("S:/LHA_JG0923/Revision/Final_export/c_smoking_53.pdf"), plot=p1, width = 4, height = 4)
+ggsave(filename = file.path(out, "c_smoking_53.pdf"), plot=p1, width = 4, height = 4)
 
 # Non-linearity plot for Smoking & Conv age: Age 63
 
@@ -3313,6 +2248,4 @@ p1 <- ggplot(grid, aes(x = packyr5363, y = fit)) +
   coord_cartesian(xlim = c(0, 15), ylim = c(-5, 5)) +
   theme_classic()
 
-ggsave(filename=paste0("S:/LHA_JG0923/Revision/Final_export/c_smoking_63.pdf"), plot=p1, width = 4, height = 4)
-
-
+ggsave(filename = file.path(out, "c_smoking_63.pdf"), plot=p1, width = 4, height = 4)
