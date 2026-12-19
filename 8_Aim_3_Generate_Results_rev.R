@@ -1,30 +1,24 @@
 # ============================================================
 # 8_Aim_3_Generate_Results.R
-# Aim 3 analysis: Plasma proteins connected to exposures & longevity
+# Proteome-wide associations with life course exposures and longevity
 # Author: James Groves
 # Date: 2026-12-19
 # ============================================================
 
 #### SET-UP ####
 
-# Packages
-
 library(tidyverse)
 library(readxl)
 library(broom)
-library(haven)
 library(glmnet)
 library(survival)
-library(caret)
 library(mice)
-library(openxlsx)
 library(mitml)
 library(miceadds)
 
-# Directory
-
-inp <- file.path(getwd(), "9. Aim 4 - Specific proteins connected to mortality & modifiable risk")
-out <- file.path(getwd(), "9. Aim 4 - Specific proteins connected to mortality & modifiable risk")
+# Run from the input directory or set PROTEOME_INPUT_DIR to its location.
+inp <- Sys.getenv("PROTEOME_INPUT_DIR", unset = ".")
+out <- Sys.getenv("PROTEOME_OUTPUT_DIR", unset = "proteome_results")
 
 #### LOAD & PREPARE DATA ####
 
@@ -35,15 +29,6 @@ load(file.path(inp, "dataset_inc.RData"))
 # Imputed data
 
 load(file.path(inp,"imp_data.RData"))
-
-inp <- file.path(getwd(), "9. Aim 4 - Specific proteins connected to mortality & modifiable risk")
-
-# Ages & mortality
-
-organs <- c("Conventional", "Brain", 
-            "Heart", "Lung",
-            "Liver", "Kidney", 
-            "Immune", "Artery")
 
 # Add protein level data
 
@@ -91,8 +76,6 @@ h_seqids = prot_metadata_h$SeqId
 
 cols = c("id", h_seqids)
 
-long_mod = prot_norm %>% subset(select=c(cols))
-
 base_data <- dataset_p %>% subset(
   select=c(
     cols, "death", "death_yearssincesample"
@@ -120,7 +103,9 @@ for (i in seq_along(proteins)) {
   
   protein <- proteins[i]
   
-  cat(i, ":", protein,"\n")
+  if (i %% 100 == 0 || i == length(proteins)) {
+    message(i, " of ", length(proteins), " proteins")
+  }
   
   formula1 <- as.formula(
   paste("Surv(death_yearssincesample, death) ~ ",
@@ -155,7 +140,9 @@ for (i in seq_along(proteins)) {
   
   protein <- proteins[i]
   
-  cat(i, ":", protein,"\n")
+  if (i %% 100 == 0 || i == length(proteins)) {
+    message(i, " of ", length(proteins), " proteins")
+  }
   
   formula <- as.formula(paste0(protein, " ~ protectivefactors_new + Sex_F"))
 
@@ -203,7 +190,7 @@ max(fit_cindex_en$cvm)
 coef_res = coef(fit_cindex_en, s="lambda.min")
 
 coef_df = data.frame(SeqId=rownames(coef_res),coefficient=as.numeric(coef_res))
-coef_df = coef_df[-1,]
+coef_df <- coef_df %>% filter(SeqId != "(Intercept)")
 coef_df$abs_coef = abs(coef_df$coefficient)
 coef_df_sorted = coef_df[order(coef_df$abs_coef,decreasing=TRUE),]
 head(coef_df_sorted)
@@ -251,12 +238,8 @@ pooled_df <-
     ci_upper=`upper)`
   )
 
-results_pfs_mod <- merge(pooled_df, prot_metadata, by="SeqId")
-
-results_pfs_mod <- merge(results_pfs, coef_df_nonzero, by="SeqId",all.x=TRUE)
-
-results_pfs_mod <- results_pfs_mod %>% subset(
-select=c(SeqId, estimate, se, ci_lower, ci_upper, p, padj, sig))
+results_pfs_mod <- pooled_df %>%
+  select(SeqId, estimate, se, ci_lower, ci_upper, p, padj, sig)
 
 model_proteins_info <- merge(model_proteins_info, results_pfs_mod, by="SeqId")
 
@@ -304,7 +287,7 @@ imputed_data_prot_med9 <- lapply(imp_p, function(df) {
   
   cutoff <- quantile(df[["X31944.1"]], probs=0.1)
   
-  df[["med9low"]] = as.integer(df[["X31944.1"]]<=cutoff,1,0)
+  df[["med9low"]] = as.integer(df[["X31944.1"]] <= cutoff)
   
   df
   
@@ -487,7 +470,7 @@ imputed_data_prot_selenop <- lapply(imp_p, function(df) {
   
   cutoff <- quantile(df[["X33030.6"]], probs=0.1)
   
-  df[["selenoplow"]] = as.integer(df[["X33030.6"]]<=cutoff,1,0)
+  df[["selenoplow"]] = as.integer(df[["X33030.6"]] <= cutoff)
   
   df
   
@@ -514,7 +497,7 @@ sel_surv <- rownames_to_column(sel_surv, var="variable")
 # Conventional ageing
 
 formula <- as.formula(
-  "`X31944.1` ~ scale(ConventionalAge60) + Sex_F + Age60")
+  "`X33030.6` ~ scale(ConventionalAge60) + Sex_F + Age60")
 
 fit <- lapply(imp_p, function(d) lm(formula, data=d))
 
@@ -609,126 +592,43 @@ sel_mot <-
 
 sel_mot <- rownames_to_column(sel_mot, var="variable")
 
-#### OUTPUT FILES ####
+#### SAVE RESULTS ####
 
-# Aim 4 Supplementary Tables
+dir.create(out, recursive = TRUE, showWarnings = FALSE)
 
-res <- createWorkbook()
+protein_tables <- list(
+  "Proteins and FLEC" = results_pfs,
+  "Proteins and mortality" = results_mort,
+  "Elastic net coefficients" = model_proteins_info,
+  "Targeted abundance models" = bind_rows(
+    "MED9" = bind_rows(
+      "Life course exposures" = med9_rf,
+      "Conventional ageing" = med9_age,
+      "AVOS" = med9_avos,
+      "Cognitive frailty" = med9_cog,
+      "Motor frailty" = med9_mot,
+      .id = "Analysis"
+    ),
+    "SELENOP" = bind_rows(
+      "Life course exposures" = sel_rf,
+      "Conventional ageing" = sel_age,
+      "AVOS" = sel_avos,
+      "Cognitive frailty" = sel_cog,
+      "Motor frailty" = sel_mot,
+      .id = "Analysis"
+    ),
+    .id = "Protein"
+  ),
+  "Targeted mortality models" = bind_rows(
+    "MED9" = med9_surv,
+    "SELENOP" = sel_surv,
+    "Smoking comparison" = smok_surv,
+    .id = "Analysis"
+  )
+)
 
-# ST40: Protein-level associations & PFC
-addWorksheet(res, "ST40.Proteins - PFC")
-writeData(res, "ST40.Proteins - PFC", results_pfs)
-
-# ST41: Protein-level associations & mortality
-addWorksheet(res, "ST41.Proteins - mortality")
-writeData(res, "ST41.Proteins - mortality", results_mort)
-
-# ST42: Predictive model coefficients
-addWorksheet(res, "ST42.Algorithm coefficients")
-writeData(res, "ST42.Algorithm coefficients", model_proteins_info)
-
-# ST44: MED9 associations
-addWorksheet(res, "ST43.MED9 associations")
-writeData(res, "ST43.MED9 associations", med9_rf, startRow = 1)
-writeData(res, "ST43.MED9 associations", med9_surv, startRow = 13)
-writeData(res, "ST43.MED9 associations", smok_surv, startRow = 18)
-writeData(res, "ST43.MED9 associations", med9_age, startRow = 25)
-writeData(res, "ST43.MED9 associations", med9_avos, startRow = 30)
-writeData(res, "ST43.MED9 associations", med9_cog, startRow = 35)
-writeData(res, "ST43.MED9 associations", med9_mot, startRow = 40)
-
-# ST45: SELENOP associations
-addWorksheet(res, "ST44.SELENOP associations")
-writeData(res, "ST44.SELENOP associations", sel_rf, startRow = 1)
-writeData(res, "ST44.SELENOP associations", sel_surv, startRow = 13)
-writeData(res, "ST44.SELENOP associations", smok_surv, startRow = 18)
-writeData(res, "ST44.SELENOP associations", sel_age, startRow = 25)
-writeData(res, "ST44.SELENOP associations", sel_avos, startRow = 30)
-writeData(res, "ST44.SELENOP associations", sel_cog, startRow = 35)
-writeData(res, "ST44.SELENOP associations", sel_mot, startRow = 40)
-
-# Save
-saveWorkbook(res, file.path(out,"ST_Aim_4.xlsx"), overwrite=TRUE)
-
-# Combine all
-files <- c("S:/LHA_JG0923/Revision/6. Aim 1 - Organ age distributions/Aim_1_ST.xlsx",
-"S:/LHA_JG0923/Revision/Aim_2_ST.xlsx",
-"S:/LHA_JG0923/Revision/8. Aim 3 - Modifiable risk factor associations/Aim_3_ST.xlsx",
-"S:/LHA_JG0923/Revision/9. Aim 4 - Specific proteins connected to mortality & modifiable risk/ST_Aim_4.xlsx")
-
-comb <- createWorkbook()
-
-for (f in files) {
-  sheets <- getSheetNames(f)
-  for (sheet in sheets) {
-    data <- read.xlsx(f, sheet = sheet)
-    addWorksheet(comb, paste0(sheet))
-    writeData(comb, paste0(sheet), data)
-  }
-}
-
-# Save combined workbook
-saveWorkbook(
-comb, 
-"S:/LHA_JG0923/Revision/Supplementary_Tables.xlsx", overwrite = TRUE)
-
-# Source code files
-
-sc <- createWorkbook()
-
-# Fig 6c
-addWorksheet(sc, "Fig 6c")
-writeData(sc, "Fig 6c", results_pfs)
-
-# Fig 6d
-addWorksheet(sc, "Fig 6d")
-writeData(sc, "Fig 6d", results_mort)
-
-# Fig 6e
-addWorksheet(sc, "Fig 6e")
-writeData(sc, "Fig 6e", med9_rf, startRow=1)
-writeData(sc, "Fig 6e", med9_surv, startRow=13)
-writeData(sc, "Fig 6e", smok_surv, startRow=18)
-writeData(sc, "Fig 6e", med9_age, startRow=30)
-writeData(sc, "Fig 6e", med9_avos, startRow=40)
-
-# Fig 6f
-addWorksheet(sc, "Fig 6f")
-writeData(sc, "Fig 6f", sel_rf, startRow=1)
-writeData(sc, "Fig 6f", sel_surv, startRow=13)
-writeData(sc, "Fig 6f", smok_surv, startRow=18)
-writeData(sc, "Fig 6f", sel_age, startRow=30)
-writeData(sc, "Fig 6f", sel_avos, startRow=40)
-
-# ED Fig 9b
-addWorksheet(sc, "ED Fig 9b")
-writeData(sc, "ED Fig 9b", model_proteins_info)
-
-# Save
-saveWorkbook(
-sc, 
-file.path(out1,"SC_Aim_4.xlsx"), 
-overwrite=TRUE)
-
-# Combine all
-files <- c("S:/LHA_JG0923/Proteomic Ageing Project/Final Scripts & Data/SC_Aim_1.xlsx",
-"S:/LHA_JG0923/Proteomic Ageing Project/Final Scripts & Data/SC_Aim_2.xlsx",
-"S:/LHA_JG0923/Proteomic Ageing Project/Final Scripts & Data/SC_Aim_3.xlsx",
-"S:/LHA_JG0923/Proteomic Ageing Project/Final Scripts & Data/SC_Aim_4.xlsx")
-
-comb <- createWorkbook()
-
-for (f in files) {
-  sheets <- getSheetNames(f)
-  for (sheet in sheets) {
-    data <- read.xlsx(f, sheet = sheet)
-    addWorksheet(comb, paste0(sheet))
-    writeData(comb, paste0(sheet), data)
-  }
-}
-
-# Save combined workbook
-saveWorkbook(
-comb, 
-"S:/LHA_JG0923/Proteomic Ageing Project/Final Scripts & Data/Source_Data.xlsx", overwrite = TRUE)
-
+openxlsx::write.xlsx(
+  protein_tables,
+  file = file.path(out, "Proteome_wide_results.xlsx"),
+  overwrite = TRUE
+)
