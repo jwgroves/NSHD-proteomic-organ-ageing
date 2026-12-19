@@ -1,28 +1,21 @@
 # ============================================================
-# 4_Load_variables_and_clean_data.R
+# 3_Load_variables_and_clean_data.R
 # Purpose: Data cleaning for life course, organ age and mortality data
 # Input: Raw NSHD life course, organ age and mortality data
 # Output: Cleaned merged dataset for downstream analysis
 # Author: James Groves
-# Date: 2026-03-28
+# Date: 2026-12-19
 # ============================================================
 
 #### SET-UP ####
 
-# Packages
-
 library(tidyverse)
-library(readxl)
-library(ggsci)
-library(broom)
-library(haven)
-library(purrr)
 
-# Directory
-
-setwd("S:/LHA_JG0923/Revision/")
-
-inp <- file.path(getwd(), "3. Load variables & clean data")
+# Run from the input directory or set NSHD_INPUT_DIR to its location.
+# Use local filenames for the authorised NSHD extracts described below.
+inp <- Sys.getenv("NSHD_INPUT_DIR", unset = ".")
+out <- Sys.getenv("NSHD_OUTPUT_DIR", unset = inp)
+dir.create(out, recursive = TRUE, showWarnings = FALSE)
 
 #### ORGAN AGES ####
 
@@ -168,16 +161,16 @@ inc <- ages$id
 
 #### LIFE COURSE EXPOSURES ####
 
-# Load data
-
-lc1 <- read.csv("S:/LHA_JG0923/Skylark/jwgrovesZZhemqsv-SCRAMBLED.csv")
-lc2 <- read.csv("S:/LHA_JG0923/Skylark/jwgrovesZZzxvchy-NTAG1-SCRAMBLED/jwgrovesZZzxvchy-SCRAMBLED.csv")
-lc3 <- read.csv("S:/LHA_JG0923/Skylark/jwgrovesZZvvgtpa-SCRAMBLED.csv")
-lc4 <- read.csv("S:/LHA_JG0923/Skylark/jwgrovesZZtpkusy-NTAG1-SCRAMBLED/jwgrovesZZtpkusy-SCRAMBLED.csv")
-lc5 <- read.csv("S:/LHA_JG0923/jwgrovesZZoizxzz-NTAG1-SCRAMBLED/jwgrovesZZoizxzz-SCRAMBLED.csv")
-lc6 <- read.csv("S:/LHA_JG0423/jwgrovesZZltnjxa-SCRAMBLED.csv")
-lc7 <- read.csv("S:/LHA_JG0923/Other/Other Variables/jwgrovesZZsnsskl-SCRAMBLED.csv")
-lc8 <- read.csv("S:/LHA_JG0923/jwgrovesZZqxtnfl-NTAG1-SCRAMBLED/jwgrovesZZqxtnfl-SCRAMBLED.csv")
+# Keep the eight life course extracts in their original order. Each file
+# has its own set of variables and duplicate columns to remove below.
+lc1 <- read.csv(file.path(inp, "life_course_1.csv"))
+lc2 <- read.csv(file.path(inp, "life_course_2.csv"))
+lc3 <- read.csv(file.path(inp, "life_course_3.csv"))
+lc4 <- read.csv(file.path(inp, "life_course_4.csv"))
+lc5 <- read.csv(file.path(inp, "life_course_5.csv"))
+lc6 <- read.csv(file.path(inp, "life_course_6.csv"))
+lc7 <- read.csv(file.path(inp, "life_course_7.csv"))
+lc8 <- read.csv(file.path(inp, "life_course_8.csv"))
 
 # Remove duplicate columns
 
@@ -253,8 +246,7 @@ maxmins <- data.frame(
 
 # Add adversity measures
 
-adv <- read.csv(
-  "S:/LHA_JG0923/Proteomic Ageing Project/Final Scripts & Data/3. Load variables & clean data/adversity_data.csv")
+adv <- read.csv(file.path(inp, "adversity_data.csv"))
 
 adv <- adv[ , -1]
 
@@ -299,7 +291,7 @@ exp_final <- exp_final %>%
 
 # Load mortality
 
-mort <- read.csv("S:/LHA_JG0923/NHS_Digital/Mortality/mortality_derived_130824-DSH_sharing.csv", fileEncoding = "UTF-8-BOM")
+mort <- read.csv(file.path(inp, "mortality.csv"), fileEncoding = "UTF-8-BOM")
 
 # Manage columns
 
@@ -329,9 +321,9 @@ mort_final <- mort %>%
 
 # Add disease information
 
-ip = read.csv("S:/LHA_JG0923/NHS_Digital/HES/APC/HES_APC_20240515-153101_ntag1.csv")
+ip <- read.csv(file.path(inp, "hospital_inpatient.csv"))
 
-op = read.csv("S:/LHA_JG0923/NHS_Digital/HES/OP/HES_OP_20240516-180657_ntag1.csv")
+op <- read.csv(file.path(inp, "hospital_outpatient.csv"))
 
 ip <- ip %>% 
   subset(select=c(
@@ -597,39 +589,8 @@ dataset <- dataset %>% dplyr::select(-c(Other_liver_event, Other_liver_prev, Oth
                                  Other_neuro_event, Other_neuro_prev, Other_neuro_time,
                                  ILD_event, ILD_prev, ILD_time))
 
-#### OUTPUT FILES ####
+#### SAVE THE PROTEOMIC SAMPLE ####
 
-# Save dataset
-rm(list=setdiff(ls(), "dataset"))
-
-# Set locations
-
-out1 <- file.path(getwd(), "4. Sample description & missing data")
-out2 <- file.path(getwd(), "5. Multiple Imputation")
-out3 <- file.path(getwd(), "6. Aim 1 - Organ age distributions")
-out4 <- file.path(getwd(), "7. Aim 2 - Mortality prediction")
-out5 <- file.path(getwd(), "8. Aim 3 - Modifiable risk factor associations")
-out6 <- file.path(getwd(), "9. Aim 4 - Specific proteins connected to mortality & modifiable risk")
-
-# All participants
-
-save.image(
-  file = file.path(out1, "dataset_all.RData"))
-
-save.image(
-  file = file.path(out5, "dataset_all.RData"))
-
-# Included participants
-
-save.image(file = file.path(out1,"dataset_inc.RData"))
-
-save.image(file = file.path(out2,"dataset_inc.RData"))
-
-save.image(file =  file.path(out3,"dataset_inc.RData"))
-
-save.image(file =  file.path(out4,"dataset_inc.RData"))
-
-save.image(file =  file.path(out5,"dataset_inc.RData"))
-
-
-
+# The merge above is restricted to IDs with organ-age measurements.
+# Analyses of sample inclusion use the separately prepared cohort-wide data.
+save(dataset, file = file.path(out, "dataset_inc.RData"))
