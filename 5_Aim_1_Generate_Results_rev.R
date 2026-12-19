@@ -1,35 +1,27 @@
 # ============================================================
 # 6_Aim_1_Generate_Results.R
-# Purpose: Aim 1 analysis - Explore proteomic organ ageing heterogeneity & assess prognostic association with longevity
-# Input: Cleaned merged dataset
+# Purpose: Characterise organ age variation and examine prognostic associations
+# Inputs: dataset_inc.RData and imp_data.RData
 # Author: James Groves
 # Date: 2026-12-19
 # ============================================================
 
 #### SET-UP ####
 
-# Packages
-
 library(tidyverse)
-library(readxl)
 library(broom)
-library(haven)
-library(openxlsx)
 library(ggridges)
 library(survival)
-library(mice)
-library(miceadds)
 
-# Directory
+# Run from the input directory or set AIM1_INPUT_DIR to its location.
+inp <- Sys.getenv("AIM1_INPUT_DIR", unset = ".")
+# Set this separately if the survival inputs are in a different directory.
+survival_inp <- Sys.getenv("AIM1_SURVIVAL_INPUT_DIR", unset = inp)
+out <- Sys.getenv("AIM1_OUTPUT_DIR", unset = "aim1_results")
 
-inp <- file.path(getwd(), "6. Aim 1 - Organ age distributions")
-out <- file.path(getwd(), "6. Aim 1 - Organ age distributions")
+#### LOAD DESCRIPTIVE DATA ####
 
-#### LOAD DATA ####
-
-# Load data 
-
-load(file.path(inp,"dataset_inc.RData"))
+load(file.path(inp, "dataset_inc.RData"))
 
 # Adjust columns for display
 
@@ -38,7 +30,7 @@ organs <- c(
   "Liver", "Kidney", "Immune", "Artery"
 )
 
-dataset <- dataset %>% 
+descriptive_data <- dataset %>% 
   rename(Conventional=ConventionalAge60,
          Brain=BrainAge60,
          Heart=HeartAge60,
@@ -52,7 +44,7 @@ dataset <- dataset %>%
 
 # Organ age descriptive statistics 
 
-organs_dist <- dataset %>%
+organs_dist <- descriptive_data %>%
   select(all_of(organs)) %>%
   pivot_longer(cols=everything(), 
                names_to="variable", values_to="value") %>%
@@ -73,14 +65,11 @@ organs_dist <- organs_dist %>%
 
 #### MODEL PERFORMANCE ####
 
-organ_names <- c("Conventional", "Brain", "Heart", "Lung", 
-                 "Liver", "Kidney", "Immune", "Artery")
-
-perf <- do.call(rbind, lapply(organ_names, function(org) {
+perf <- do.call(rbind, lapply(organs, function(org) {
   
   pred_var <- paste0(org, "PredAge60")
   
-  temp <- dataset[complete.cases(dataset[, c("Age60", pred_var)]), c("Age60", pred_var)]
+  temp <- descriptive_data[complete.cases(descriptive_data[, c("Age60", pred_var)]), c("Age60", pred_var)]
   
   data.frame(
     Organ = org,
@@ -98,18 +87,18 @@ rownames(perf) <- NULL
 
 organ_cor_matrix <- as.data.frame(
   cor(
-    dataset[, organs], 
+    descriptive_data[, organs], 
     use="complete.obs", 
     method="pearson"))
 
 # Extreme ageing combinations: 2 organs
 
-comb_2 <- dataset %>% 
+comb_2 <- descriptive_data %>% 
   filter(as.numeric(multiorgan60high)>2)
 
 comb_2 <- comb_2 %>% 
   subset(select=c(
-    id, BrainAge60high, ImmuneAge60high, ArteryAge60high,
+    BrainAge60high, ImmuneAge60high, ArteryAge60high,
     HeartAge60high, KidneyAge60high, LiverAge60high, 
     LungAge60high))
 
@@ -146,19 +135,17 @@ sums2_df <- data.frame(
   Individuals = sums_2
 )
 
-sums2_df <- sums2_df[-1, ]
-
 rownames(sums2_df) <- NULL
 
 sums2_df <- sums2_df %>%
   arrange(desc(Individuals))
 
-# Extreme ageing combinations: 2 organs
+# Extreme ageing combinations: 3 organs
 
-comb_3 <- dataset %>% filter(as.numeric(multiorgan60high)>3)
+comb_3 <- descriptive_data %>% filter(as.numeric(multiorgan60high)>3)
 
 comb_3 <- comb_3 %>% subset(
-  select=c(id, BrainAge60high, ImmuneAge60high, ArteryAge60high,
+  select=c(BrainAge60high, ImmuneAge60high, ArteryAge60high,
            HeartAge60high, KidneyAge60high, LiverAge60high, LungAge60high))
 
 comb_3 <- comb_3 %>% rename(
@@ -188,362 +175,14 @@ sums3_df <- data.frame(
   Combination = names(sums_3),
   Individuals = sums_3)
 
-sums3_df <- sums3_df[-1, ]
-
 rownames(sums3_df) <- NULL
 
 sums3_df <- sums3_df %>%
   arrange(desc(Individuals))
 
-#### OUTPUTS ####
+#### LOAD SURVIVAL DATA ####
 
-res <- createWorkbook()
-
-# ST3: Distributions
-addWorksheet(res, "ST3.Organ age stats")
-writeData(res, "ST3.Organ age stats", organs_dist)
-
-# ST4: Model performance
-addWorksheet(res, "ST4.Model performance")
-writeData(res, "ST4.Model performance", perf)
-
-# ST5: Correlation
-addWorksheet(res, "ST5.Organ age correlations")
-writeData(res, "ST5.Organ age correlations", organ_cor_matrix)
-
-# ST6: Extreme ageing combinations
-addWorksheet(res, "ST6.Extreme ageing combinations")
-writeData(res, "ST6.Extreme ageing combinations", sums2_df)
-writeData(res, "ST6.Extreme ageing combinations", 
-          sums3_df, startRow=25, startCol=1)
-
-# Save
-saveWorkbook(res, file.path(out, "Aim_1_ST.xlsx"), overwrite = T)
-
-# Source code files
-
-sc <- createWorkbook()
-
-# Ext Data Fig 2a
-addWorksheet(sc, "Ext Data Fig 2a")
-writeData(sc, "Ext Data Fig 2a", organ_cor_matrix)
-
-# Ext Data Fig 2b
-addWorksheet(sc, "Ext Data Fig 2b")
-writeData(sc, "Ext Data Fig 2b", sums2_df)
-writeData(sc, "Ext Data Fig 2b", 
-          sums3_df, startRow=25, startCol=1)
-
-saveWorkbook(sc,"SC_Aim_1.xlsx", overwrite=TRUE)
-
-#### VISUALISATION ####
-
-colors <- list(Conventional = "#F39B7FFF", Brain = "#4DBBD5FF", Heart = "#DC0000FF", Lung = "#3C5488FF", Liver = "#7E6148FF", Kidney = "#8491B4", Immune = "#00A087FF", Artery = "#B09C85FF")
-
-# Organ age distributions
-
-for (organ in organs) {
-  
-  age60_col <- paste0(organ, "Age60")
-  
-  plot60 <- ggplot(dataset, aes_string(x=age60_col)) + 
-    geom_density(alpha = 0.5, fill = colors[[organ]], color = "black") +
-    geom_vline(xintercept=0, color="black", lty=2, lwd=.3) + 
-    labs(title= "", x="", y="") + 
-    theme_classic() +
-    scale_x_continuous(expand = c(0,0), limits=c(-20,20)) +
-    scale_y_continuous(expand = c(0,0), limits=c(0,0.25))
-  
-  ggsave(filename=paste0("Fig2",organ,".pdf"), plot=plot60, width = 3.6, height = 2.5)
-  
-}
-
-# AVOS distribution
-
-plot60 <- ggplot(dataset, aes(x = scale(avos))) + 
-  geom_density(alpha = 0.5, fill = "purple", color = "black") +
-  geom_vline(xintercept=0, color="black", lty=2, lwd=.3) + 
-  labs(title= "", x="", y="") + 
-  theme_classic() +
-  scale_x_continuous(expand = c(0,0), limits=c(-3,3)) + 
-  scale_y_continuous(expand = c(0,0))
-
-ggsave(filename=paste0(""), plot=plot60, width = 3.6, height = 2.5)
-
-# Chronological age distribution
-
-p <- ggplot(dataset, aes(x = Age60)) + 
-  geom_histogram(binwidth = 1, fill = "#7F7F7F", color = "black") + 
-  scale_x_continuous(expand = c(0, 0), limits = c(60, 66)) + #, breaks = seq(2006, 2024, by = 2)) + 
-  scale_y_continuous(expand = c(0, 0), limits = c(0, 1000)) + 
-  #  geom_v_line(xintercept=2020, color="red") +
-  theme_classic() 
-
-p
-
-ggsave(filename=paste0("FigX3a.pdf"), plot=p, width = 6, height = 3)
-
-# Predicted age scatter plots
-
-# Conventional
-
-fit <- lm(ConventionalPredAge60 ~ Age60, data = dataset)
-dataset$resid_conv <- resid(fit)
-
-p <- ggplot(dataset, aes(x=Age60, y=ConventionalPredAge60)) + 
-  geom_point(alpha = 0.5, size = 1.2, color = "#F39B7FFF") + 
-  coord_fixed(
-    ratio = 1,
-    xlim = c(60, 65), 
-    ylim = c(55, 85)
-  ) + 
-  geom_smooth(method = "lm", color = "black", se = F) +
-  theme_classic()
-
-p
-
-ggsave(filename=paste0(""), plot=p, width = 2, height = 6)
-
-# Brain
-
-p <- ggplot(dataset, aes(x=Age60, y=BrainPredAge60)) + 
-  geom_point(alpha = 0.5, size = 1.2, color = "#4DBBD5FF") + 
-  coord_fixed(
-    ratio = 1,
-    xlim = c(60, 65), 
-    ylim = c(55, 85)
-  ) + 
-  geom_smooth(method = "lm", color = "black", se = F) +
-  theme_classic()
-
-p
-
-ggsave(filename=paste0(""), plot=p, width = 2, height = 6)
-
-# Heart
-
-p <- ggplot(dataset, aes(x=Age60, y=HeartPredAge60)) + 
-  geom_point(alpha = 0.5, size = 1.2, color = "#DC0000FF") + 
-  coord_fixed(
-    ratio = 1,
-    xlim = c(60, 65), 
-    ylim = c(55, 85)
-  ) + 
-  geom_smooth(method = "lm", color = "black", se = F) +
-  theme_classic()
-
-p
-
-ggsave(filename=paste0(""), plot=p, width = 2, height = 6)
-
-# Lung
-
-p <- ggplot(dataset, aes(x=Age60, y=LungPredAge60)) + 
-  geom_point(alpha = 0.5, size = 1.2, color = "#3C5488FF") + 
-  coord_fixed(
-    ratio = 1,
-    xlim = c(60, 65), 
-    ylim = c(55, 85)
-  ) + 
-  geom_smooth(method = "lm", color = "black", se = F) +
-  theme_classic()
-
-p
-
-ggsave(filename=paste0(""), plot=p, width = 2, height = 6)
-
-
-# Liver
-
-p <- ggplot(dataset, aes(x=Age60, y=LiverPredAge60)) + 
-  geom_point(alpha = 0.5, size = 1.2, color = "#7E6148FF") + 
-  coord_fixed(
-    ratio = 1,
-    xlim = c(60, 65), 
-    ylim = c(55, 85)
-  ) + 
-  geom_smooth(method = "lm", color = "black", se = F) +
-  theme_classic()
-
-p
-
-ggsave(filename=paste0(""), plot=p, width = 2, height = 6)
-
-# Kidney
-
-p <- ggplot(dataset, aes(x=Age60, y=KidneyPredAge60)) + 
-  geom_point(alpha = 0.5, size = 1.2, color = "#8491B4") + 
-  coord_fixed(
-    ratio = 1,
-    xlim = c(60, 65), 
-    ylim = c(55, 85)
-  ) + 
-  geom_smooth(method = "lm", color = "black", se = F) +
-  theme_classic()
-
-p
-
-ggsave(filename=paste0(""), plot=p, width = 2, height = 6)
-
-# Immune
-
-p <- ggplot(dataset, aes(x=Age60, y=ImmunePredAge60)) + 
-  geom_point(alpha = 0.5, size = 1.2, color = "#00A087FF") + 
-  coord_fixed(
-    ratio = 1,
-    xlim = c(60, 65), 
-    ylim = c(55, 85)
-  ) + 
-  geom_smooth(method = "lm", color = "black", se = F) +
-  theme_classic()
-
-p
-
-ggsave(filename=paste0(""), plot=p, width = 2, height = 6)
-
-# Artery
-
-p <- ggplot(dataset, aes(x=Age60, y=ArteryPredAge60)) + 
-  geom_point(alpha = 0.5, size = 1.2, color = "#B09C85FF") + 
-  coord_fixed(
-    ratio = 1,
-    xlim = c(60, 65), 
-    ylim = c(55, 85)
-  ) + 
-  geom_smooth(method = "lm", color = "black", se = F) +
-  theme_classic()
-
-p
-
-ggsave(filename=paste0(""), plot=p, width = 2, height = 6)
-
-# Biological heterogeneity at same chronological age
-
-order <- c("Conventional", "Brain", "Heart", "Lung",
-           "Liver", "Kidney", "Immune", "Artery")
-
-long_data <- dataset %>%
-  select(
-    Age60,
-    Conventional,
-    Brain,
-    Heart,
-    Lung,
-    Liver,
-    Kidney,
-    Immune,
-    Artery
-  ) %>%
-  pivot_longer(
-    cols = -Age60,
-    names_to = "Clock",
-    values_to = "PredictedAge"
-  ) %>%
-  mutate(
-    age_floor = floor(Age60)
-  ) %>%
-  mutate(
-    age_floor = factor(age_floor)
-  ) %>%
-  filter(!(age_floor == 65)) %>%
-  mutate(
-    Clock = factor(Clock, levels = order)
-  ) %>%
-  mutate(
-    age_floor = factor(age_floor, levels = rev(60:64))
-  )
-
-ridge <- ggplot(long_data,
-                aes(x = PredictedAge,
-                    y = age_floor,
-                    fill = Clock)) +
-  geom_density_ridges(
-    alpha = 0.8,
-    scale = 1.05,
-    color = "black",      # black outline
-    size = 0.4            # outline thickness
-  ) +
-  facet_wrap(~ Clock, nrow = 2) +
-  scale_fill_manual(values = colors, guide = "none") +
-  coord_cartesian(xlim = range(long_data$PredictedAge, na.rm = TRUE)) +
-  geom_hline(yintercept = 1:length(unique(long_data$age_floor)),
-             color = "black", linewidth = 0.3) +
-  geom_vline(xintercept=0, color="black", lty=2, lwd=.3) + 
-  theme_classic() +
-  labs(
-    x = "Predicted age",
-    y = "Chronological age"
-  )
-
-ggsave(filename=paste0(""), plot = ridge, width = 8, height = 6)
-
-#### SET-UP ####
-
-# Load packages
-
-library(tidyverse)
-library(readxl)
-library(broom)
-library(haven)
-library(survival)
-library(openxlsx)
-library(mice)
-library(miceadds)
-
-#### LOAD DATA ####
-
-# Set wd
-
-setwd("7. Aim 2 - Mortality prediction")
-
-# Load data 
-
-load("imp_data.RData")
-
-load("dataset_inc.RData")
-
-organs <- c(
-  "Conventional", "Brain", 
-  "Heart", "Lung", 
-  "Liver", "Kidney", 
-  "Immune", "Artery")
-
-# QRISK score
-
-imp_list <- complete(imputed_data, action="all")
-
-imp_list_qrisk <- lapply(imp_list, function(d) {
-  
-  qrisk_dat <- d %>%
-    rename(
-      patid = id
-    ) %>% 
-    filter(
-      IHD_prev == 0
-    )
-  
-  qrisk_dat$qrisk_smok <- ifelse(qrisk_dat$packyrs == 0, 1,
-                                 ifelse(qrisk_dat$packyr5363 == 0 & qrisk_dat$packyrs > 0, 2,
-                                        ifelse(qrisk_dat$packyrs > 0 & qrisk_dat$packyr5363 <= 5, 3,
-                                               ifelse(qrisk_dat$packyr5363 > 5 & qrisk_dat$packyr5363 <= 10, 4, 
-                                                      ifelse(qrisk_dat$packyr5363 > 10, 5, NA))))
-  )
-  
-  qrisk_out <- QRISK3::QRISK3_2017(
-    data = qrisk_dat,
-    patid = "patid",
-    gender = "Sex_F",
-    age = "Age60",
-    atrial_fibrillation = "AF_prev",
-    atypical_antipsy = "bnf421",
-    regular_steroid_tablets = "bnf634",
-    erectile_disfunction = "ED_prev",
-    migraine = "Migraine_prev", 
-    rheumatoid_arthritis = "RA_prev",
-    chronic_kidney_disease = "ckd345",
-    severe_mental_illness = "Severe_mental_prev",
-    systemic_lupus_erythematosis = "SLE_prev",
-    
+load(file.path(survival_inp, "dataset_inc.RData"))
 
 #### ORGANS & MORTALITY ####
 
@@ -1154,7 +793,7 @@ ihd_wo_2$lci <- exp(conf_intervals[,1])
 ihd_wo_2$uci <- exp(conf_intervals[,2])
 ihd_wo_2$hazardratio <- exp(ihd_wo_2$estimate)
 
-# Ext heart ageing & IHD: 2-year washout
+# Ext heart ageing & IHD: 5-year washout
 
 wo_5 <- not_prev 
 
@@ -1306,7 +945,7 @@ ckd_wo_5$lci <- exp(conf_intervals[,1])
 ckd_wo_5$uci <- exp(conf_intervals[,2])
 ckd_wo_5$hazardratio <- exp(ckd_wo_5$estimate)
 
-# COVID risk
+# COVID-19 hospitalisation or death
 
 fit <- coxph(Surv(COVID_time, COVID_event) ~ I(LungAge60high | ImmuneAge60high) + Sex_F + Age60, data = dataset)
 
@@ -1328,116 +967,332 @@ covid_conv$lci <- exp(conf_intervals[,1])
 covid_conv$uci <- exp(conf_intervals[,2])
 covid_conv$hazardratio <- exp(covid_conv$estimate)
 
-#### OUTPUTS ####
+#### SAVE RESULTS ####
 
-res <- createWorkbook()
+dir.create(out, recursive = TRUE, showWarnings = FALSE)
 
-# ST5: Extreme organ ageing & mortality 
-addWorksheet(res, "ST5.Extreme ageing & mortality")
-writeData(res, "ST5.Extreme ageing & mortality", mort_ext_results)
+# The covariate-adjusted IHD, COPD and CKD models use endpoint-specific
+# imputations. Their pooled results are produced separately.
+aim1_tables <- list(
+  "Organ age gaps" = organs_dist,
+  "Model performance" = perf,
+  "Organ age correlations" = rownames_to_column(organ_cor_matrix, var = "Organ"),
+  "Pairs of organs" = sums2_df,
+  "Triples of organs" = sums3_df,
+  "Extreme ageing and mortality" = mort_ext_results,
+  "Multi-organ mortality" = mort_multiorgan,
+  "Multi-organ death counts" = multiorgan_death_counts,
+  "Organ mortality sensitivity" = bind_rows(
+    "Adjusted for frailty" = org_frail,
+    "Without prevalent disease" = org_morbid,
+    .id = "Analysis"
+  ),
+  "Multi-organ sensitivity" = bind_rows(
+    "Adjusted for frailty" = mult_frail,
+    "Without prevalent disease" = mult_morbid,
+    .id = "Analysis"
+  ),
+  "Death counts without disease" = mult_morbid_death_counts,
+  "AVOS and mortality" = bind_rows(
+    "Primary model" = avos_mort,
+    "Adjusted for Conventional age" = avos_conv,
+    "Adjusted for brain age" = avos_brain,
+    "Adjusted for heart age" = avos_heart,
+    "Adjusted for lung age" = avos_lung,
+    "Adjusted for liver age" = avos_liver,
+    "Adjusted for kidney age" = avos_kidney,
+    "Adjusted for immune age" = avos_immune,
+    "Adjusted for artery age" = avos_artery,
+    "Adjusted for mean organ age" = avos_mean,
+    "Adjusted for multi-organ extreme ageing" = avos_multiorgan,
+    "Excluding oldest organ from AVOS" = avos_no_max,
+    .id = "Analysis"
+  ),
+  "Atrial fibrillation" = bind_rows(
+    "Primary model" = arhy_hea,
+    "Adjusted for Conventional age" = arhy_conv,
+    "2-year washout" = arhy_wo_2,
+    "5-year washout" = arhy_wo_5,
+    .id = "Analysis"
+  ),
+  "Heart failure" = bind_rows(
+    "Primary model" = hf_hea,
+    "Adjusted for Conventional age" = hf_conv,
+    "2-year washout" = hf_wo_2,
+    "5-year washout" = hf_wo_5,
+    .id = "Analysis"
+  ),
+  "Ischaemic heart disease" = bind_rows(
+    "Primary model" = ihd_hea,
+    "Adjusted for Conventional age" = ihd_conv,
+    "2-year washout" = ihd_wo_2,
+    "5-year washout" = ihd_wo_5,
+    .id = "Analysis"
+  ),
+  "COPD" = bind_rows(
+    "Primary model" = copd_lung,
+    "Adjusted for Conventional age" = copd_conv,
+    "2-year washout" = copd_wo_2,
+    "5-year washout" = copd_wo_5,
+    .id = "Analysis"
+  ),
+  "CKD" = bind_rows(
+    "Primary model" = ckd_kid,
+    "Adjusted for Conventional age" = ckd_conv,
+    "2-year washout" = ckd_wo_2,
+    "5-year washout" = ckd_wo_5,
+    .id = "Analysis"
+  ),
+  "COVID-19 hospitalisation-death" = bind_rows(
+    "Extreme lung or immune ageing" = covid_org,
+    "Extreme Conventional ageing" = covid_conv,
+    .id = "Comparison"
+  )
+)
 
-# ST6: Multi-organ extreme ageing & mortality 
-addWorksheet(res, "ST6.Multi-organ mortality")
-writeData( res, "ST6.Multi-organ mortality", mort_multiorgan)
-writeData( res, "ST6.Multi-organ mortality", multiorgan_death_counts, startRow=10)
-
-# ST7: Sensitivity analyses for frailty & major disease 
-addWorksheet(res, "ST7.Mortality sensitivity")
-writeData(res, "ST7.Mortality sensitivity", org_frail)
-writeData(res, "ST7.Mortality sensitivity", org_morbid, startRow = 10)
-writeData(res, "ST7.Mortality sensitivity", mult_frail, startRow = 20)
-writeData(res, "ST7.Mortality sensitivity", mult_morbid, startRow = 30)
-writeData(res, "ST7.Mortality sensitivity", mult_morbid_death_counts, startRow = 40)
-
-# ST10: AVOS & mortality
-addWorksheet(res, "ST10.AVOS mortality")
-writeData(res, "ST10.AVOS mortality", avos_mort)
-writeData(res, "ST10.AVOS mortality", avos_conv, startRow = 10)
-writeData(res, "ST10.AVOS mortality", avos_brain, startRow = 20)
-writeData(res, "ST10.AVOS mortality", avos_heart, startRow = 30)
-writeData(res, "ST10.AVOS mortality", avos_lung, startRow = 40)
-writeData(res, "ST10.AVOS mortality", avos_liver, startRow = 50)
-writeData(res, "ST10.AVOS mortality", avos_kidney, startRow = 60)
-writeData(res, "ST10.AVOS mortality", avos_immune, startRow = 70)
-writeData(res, "ST10.AVOS mortality", avos_artery, startRow = 80)
-writeData(res, "ST10.AVOS mortality", avos_mean, startRow = 90)
-writeData(res, "ST10.AVOS mortality", avos_multiorgan, startRow = 100)
-writeData(res, "ST10.AVOS mortality", avos_no_max, startRow = 110)
-
-# ST11: Heart & heart disease
-addWorksheet(res, "ST11.Heart disease")
-writeData(res, "ST11.Heart disease", arhy_hea)
-writeData(res, "ST11.Heart disease", arhy_conv, startRow = 10)
-writeData(res, "ST11.Heart disease", arhy_wo_2, startRow = 20)
-writeData(res, "ST11.Heart disease", arhy_wo_5, startRow = 30)
-writeData(res, "ST11.Heart disease", hf_hea, startRow = 40)
-writeData(res, "ST11.Heart disease", hf_conv, startRow = 50)
-writeData(res, "ST11.Heart disease", hf_wo_2, startRow = 60)
-writeData(res, "ST11.Heart disease", hf_wo_5, startRow = 70)
-writeData(res, "ST11.Heart disease", ihd_hea, startRow = 80)
-writeData(res, "ST11.Heart disease", ihd_conv, startRow = 90)
-writeData(res, "ST11.Heart disease", ihd_wo_2, startRow = 100)
-writeData(res, "ST11.Heart disease", ihd_wo_5, startRow = 110)
-writeData(res, "ST11.Heart disease", ihd_qrisk, startRow = 120)
-
-# ST12: Lung & COPD
-addWorksheet(res, "ST12.Lung & COPD")
-writeData(res, "ST12.Lung & COPD", copd_lung)
-writeData(res, "ST12.Lung & COPD", copd_conv, startRow = 10)
-writeData(res, "ST12.Lung & COPD", copd_wo_2, startRow = 20)
-writeData(res, "ST12.Lung & COPD", copd_wo_5, startRow = 30)
-writeData(res, "ST12.Lung & COPD", copd_smok, startRow = 40)
-
-# ST13: Kidney & CKD
-addWorksheet(res, "ST13.Kidney & CKD")
-writeData(res, "ST13.Kidney & CKD", ckd_kid)
-writeData(res, "ST13.Kidney & CKD", ckd_conv, startRow = 10)
-writeData(res, "ST13.Kidney & CKD", ckd_wo_2, startRow = 20)
-writeData(res, "ST13.Kidney & CKD", ckd_wo_5, startRow = 30)
-writeData(res, "ST13.Kidney & CKD", ckd_egfr, startRow = 40)
-
-# ST14: Immune-Lung & COVID
-addWorksheet(res, "ST14.COVID")
-writeData(res, "ST14.COVID", covid_org)
-writeData(res, "ST14.COVID", covid_conv, startRow = 10)
-
-# Save
-saveWorkbook(
-  res, "Aim_2_ST.xlsx", overwrite=TRUE)
-
-# Source code files
-
-sc <- createWorkbook()
-
-# Fig 2c
-addWorksheet(sc, "Fig 2c")
-writeData(sc, "Fig 2c", mort_ext_results)
-
-# Fig 2e
-addWorksheet(sc, "Fig 2e")
-writeData(sc, "Fig 2e", mort_multiorgan)
-writeData(sc, "Fig 2e", multiorgan_death_counts, 
-          startRow=10, startCol=1)
-
-# ED Fig 4c
-
-# ED Fig 5b
-
-# ED Fig 5c
-
-# ED Fig 6b
-
-# ED Fig 6c
-
-# ED Fig 6d
-
-# ED Fig 6e
-
-# Save
-saveWorkbook(
-  sc, "SC_Aim_2.xlsx", overwrite=TRUE)
+openxlsx::write.xlsx(
+  aim1_tables,
+  file = file.path(out, "Aim_1_results.xlsx"),
+  overwrite = TRUE
+)
 
 #### VISUALISATION ####
+
+colors <- list(Conventional = "#F39B7FFF", Brain = "#4DBBD5FF", Heart = "#DC0000FF", Lung = "#3C5488FF", Liver = "#7E6148FF", Kidney = "#8491B4", Immune = "#00A087FF", Artery = "#B09C85FF")
+
+# Organ age distributions
+
+for (organ in organs) {
+  
+  plot60 <- ggplot(descriptive_data, aes(x = .data[[organ]])) + 
+    geom_density(alpha = 0.5, fill = colors[[organ]], color = "black") +
+    geom_vline(xintercept=0, color="black", lty=2, lwd=.3) + 
+    labs(title= "", x="", y="") + 
+    theme_classic() +
+    scale_x_continuous(expand = c(0,0), limits=c(-20,20)) +
+    scale_y_continuous(expand = c(0,0), limits=c(0,0.25))
+  
+  ggsave(filename = file.path(out, paste0("Fig2", organ, ".pdf")), plot=plot60, width = 3.6, height = 2.5)
+  
+}
+
+# AVOS distribution
+
+plot60 <- ggplot(descriptive_data, aes(x = scale(avos))) + 
+  geom_density(alpha = 0.5, fill = "purple", color = "black") +
+  geom_vline(xintercept=0, color="black", lty=2, lwd=.3) + 
+  labs(title= "", x="", y="") + 
+  theme_classic() +
+  scale_x_continuous(expand = c(0,0), limits=c(-3,3)) + 
+  scale_y_continuous(expand = c(0,0))
+
+ggsave(filename = file.path(out, "Fig2avos.pdf"), plot=plot60, width = 3.6, height = 2.5)
+
+# Chronological age distribution
+
+p <- ggplot(descriptive_data, aes(x = Age60)) + 
+  geom_histogram(binwidth = 1, fill = "#7F7F7F", color = "black") + 
+  scale_x_continuous(expand = c(0, 0), limits = c(60, 66)) + #, breaks = seq(2006, 2024, by = 2)) + 
+  scale_y_continuous(expand = c(0, 0), limits = c(0, 1000)) + 
+  #  geom_v_line(xintercept=2020, color="red") +
+  theme_classic() 
+
+p
+
+ggsave(filename = file.path(out, "FigX3a.pdf"), plot=p, width = 6, height = 3)
+
+# Predicted age scatter plots
+
+# Conventional
+
+p <- ggplot(descriptive_data, aes(x=Age60, y=ConventionalPredAge60)) + 
+  geom_point(alpha = 0.5, size = 1.2, color = "#F39B7FFF") + 
+  coord_fixed(
+    ratio = 1,
+    xlim = c(60, 65), 
+    ylim = c(55, 85)
+  ) + 
+  geom_smooth(method = "lm", color = "black", se = F) +
+  theme_classic()
+
+p
+
+ggsave(filename = file.path(out, "FigX3b_conv.pdf"), plot=p, width = 2, height = 6)
+
+# Brain
+
+p <- ggplot(descriptive_data, aes(x=Age60, y=BrainPredAge60)) + 
+  geom_point(alpha = 0.5, size = 1.2, color = "#4DBBD5FF") + 
+  coord_fixed(
+    ratio = 1,
+    xlim = c(60, 65), 
+    ylim = c(55, 85)
+  ) + 
+  geom_smooth(method = "lm", color = "black", se = F) +
+  theme_classic()
+
+p
+
+ggsave(filename = file.path(out, "FigX3b_brain.pdf"), plot=p, width = 2, height = 6)
+
+# Heart
+
+p <- ggplot(descriptive_data, aes(x=Age60, y=HeartPredAge60)) + 
+  geom_point(alpha = 0.5, size = 1.2, color = "#DC0000FF") + 
+  coord_fixed(
+    ratio = 1,
+    xlim = c(60, 65), 
+    ylim = c(55, 85)
+  ) + 
+  geom_smooth(method = "lm", color = "black", se = F) +
+  theme_classic()
+
+p
+
+ggsave(filename = file.path(out, "FigX3b_heart.pdf"), plot=p, width = 2, height = 6)
+
+# Lung
+
+p <- ggplot(descriptive_data, aes(x=Age60, y=LungPredAge60)) + 
+  geom_point(alpha = 0.5, size = 1.2, color = "#3C5488FF") + 
+  coord_fixed(
+    ratio = 1,
+    xlim = c(60, 65), 
+    ylim = c(55, 85)
+  ) + 
+  geom_smooth(method = "lm", color = "black", se = F) +
+  theme_classic()
+
+p
+
+ggsave(filename = file.path(out, "FigX3b_lung.pdf"), plot=p, width = 2, height = 6)
+
+
+# Liver
+
+p <- ggplot(descriptive_data, aes(x=Age60, y=LiverPredAge60)) + 
+  geom_point(alpha = 0.5, size = 1.2, color = "#7E6148FF") + 
+  coord_fixed(
+    ratio = 1,
+    xlim = c(60, 65), 
+    ylim = c(55, 85)
+  ) + 
+  geom_smooth(method = "lm", color = "black", se = F) +
+  theme_classic()
+
+p
+
+ggsave(filename = file.path(out, "FigX3b_liver.pdf"), plot=p, width = 2, height = 6)
+
+# Kidney
+
+p <- ggplot(descriptive_data, aes(x=Age60, y=KidneyPredAge60)) + 
+  geom_point(alpha = 0.5, size = 1.2, color = "#8491B4") + 
+  coord_fixed(
+    ratio = 1,
+    xlim = c(60, 65), 
+    ylim = c(55, 85)
+  ) + 
+  geom_smooth(method = "lm", color = "black", se = F) +
+  theme_classic()
+
+p
+
+ggsave(filename = file.path(out, "FigX3b_kidney.pdf"), plot=p, width = 2, height = 6)
+
+# Immune
+
+p <- ggplot(descriptive_data, aes(x=Age60, y=ImmunePredAge60)) + 
+  geom_point(alpha = 0.5, size = 1.2, color = "#00A087FF") + 
+  coord_fixed(
+    ratio = 1,
+    xlim = c(60, 65), 
+    ylim = c(55, 85)
+  ) + 
+  geom_smooth(method = "lm", color = "black", se = F) +
+  theme_classic()
+
+p
+
+ggsave(filename = file.path(out, "FigX3b_immune.pdf"), plot=p, width = 2, height = 6)
+
+# Artery
+
+p <- ggplot(descriptive_data, aes(x=Age60, y=ArteryPredAge60)) + 
+  geom_point(alpha = 0.5, size = 1.2, color = "#B09C85FF") + 
+  coord_fixed(
+    ratio = 1,
+    xlim = c(60, 65), 
+    ylim = c(55, 85)
+  ) + 
+  geom_smooth(method = "lm", color = "black", se = F) +
+  theme_classic()
+
+p
+
+ggsave(filename = file.path(out, "FigX3b_artery.pdf"), plot=p, width = 2, height = 6)
+
+# Biological heterogeneity at same chronological age
+
+order <- c("Conventional", "Brain", "Heart", "Lung",
+           "Liver", "Kidney", "Immune", "Artery")
+
+long_data <- descriptive_data %>%
+  select(
+    Age60,
+    Conventional,
+    Brain,
+    Heart,
+    Lung,
+    Liver,
+    Kidney,
+    Immune,
+    Artery
+  ) %>%
+  pivot_longer(
+    cols = -Age60,
+    names_to = "Clock",
+    values_to = "AgeGap"
+  ) %>%
+  mutate(
+    age_floor = floor(Age60)
+  ) %>%
+  mutate(
+    age_floor = factor(age_floor)
+  ) %>%
+  filter(!(age_floor == 65)) %>%
+  mutate(
+    Clock = factor(Clock, levels = order)
+  ) %>%
+  mutate(
+    age_floor = factor(age_floor, levels = rev(60:64))
+  )
+
+ridge <- ggplot(long_data,
+                aes(x = AgeGap,
+                    y = age_floor,
+                    fill = Clock)) +
+  geom_density_ridges(
+    alpha = 0.8,
+    scale = 1.05,
+    color = "black",      # black outline
+    size = 0.4            # outline thickness
+  ) +
+  facet_wrap(~ Clock, nrow = 2) +
+  scale_fill_manual(values = colors, guide = "none") +
+  coord_cartesian(xlim = range(long_data$AgeGap, na.rm = TRUE)) +
+  geom_hline(yintercept = 1:length(unique(long_data$age_floor)),
+             color = "black", linewidth = 0.3) +
+  geom_vline(xintercept=0, color="black", lty=2, lwd=.3) + 
+  theme_classic() +
+  labs(
+    x = "Organ age gap",
+    y = "Chronological age"
+  )
+
+ggsave(filename = file.path(out, "FigX3c.pdf"), plot = ridge, width = 8, height = 6)
+
+#### SURVIVAL FIGURES ####
 
 # Mortality KM plots
 
@@ -1457,7 +1312,7 @@ for (organ in organs) {
     theme_minimal() +
     scale_color_manual(values = c("green",  "red")) +
     scale_fill_manual(values = c("green", "red")) +
-    geom_ribbon(aes(ymin=1-conf.low, ymax=1-conf.high, fill=strata), alpha=0.3) +
+    geom_ribbon(aes(ymin = 1 - conf.high, ymax = 1 - conf.low, fill=strata), alpha=0.3) +
     theme(panel.grid.major = element_blank(),
           panel.grid.minor = element_blank(), 
           axis.line=element_line(color="black"),
@@ -1467,27 +1322,40 @@ for (organ in organs) {
     theme(legend.position="none",
           axis.title=element_blank())
   
-  ggsave(filename=paste0("Final_export/Fig3a",organ,".pdf"), plot=p, width = 4, height = 3)
+  ggsave(filename = file.path(out, paste0("Fig3a", organ, ".pdf")), plot=p, width = 4, height = 3)
+}
+
+# Prepare follow-up for the Aalen-Johansen plots.
+# A death before the recorded end of follow-up contributes at the death date.
+prepare_incidence <- function(data, endpoint_time, endpoint_event, diagnosis) {
+  end <- data[[endpoint_time]]
+  event <- data[[endpoint_event]]
+  competing_death <- coalesce(
+    event == 0 & data$death == 1 & data$deathdate <= end,
+    FALSE
+  )
+
+  end[competing_death] <- data$deathdate[competing_death]
+  data$followup_time <- as.numeric(end - data$protdate)
+  data$event_status <- factor(
+    case_when(
+      event == 1 ~ diagnosis,
+      competing_death ~ "Death",
+      TRUE ~ "Censor"
+    ),
+    levels = c("Censor", diagnosis, "Death")
+  )
+  data
 }
 
 # AF
 
-formula1 <- as.formula("Surv(event_months, AF_status) ~ HeartAge60high")
-formula2 <- as.formula("Surv(event_months, AF_status) ~ ConventionalAge60high")
+formula1 <- as.formula("Surv(followup_time, event_status) ~ HeartAge60high")
+formula2 <- as.formula("Surv(followup_time, event_status) ~ ConventionalAge60high")
 
 sub <- dataset %>% filter(AF_prev == 0)
 
-sub$event_months <- sub$AF_time - sub$protdate
-
-sub$death_before_AF <- ifelse(sub$death==1 & sub$AF_event==0 & (sub$deathdate <= sub$AF_time), 1, 0)
-
-sub$AF_status <- case_when(
-  sub$AF_event == 1 ~ "AF",
-  sub$death_before_AF == 1 ~ "Death",
-  TRUE ~ "Censor"
-)
-
-sub$AF_status <- factor(sub$AF_status, levels = c("Censor", "AF", "Death"))
+sub <- prepare_incidence(sub, "AF_time", "AF_event", "AF")
 
 model <- survfit(formula1, data = sub)
 
@@ -1511,7 +1379,7 @@ p <- ggplot(km_data, aes(x=time, y=estimate, color=strata)) +
         axis.title=element_blank())
 p
 
-ggsave(filename=paste0("Final_export/FigX6aHeart.pdf"), plot=p, width = 8, height = 6)
+ggsave(filename = file.path(out, "FigX6aHeart.pdf"), plot=p, width = 8, height = 6)
 
 model <- survfit(formula2, data = sub)
 
@@ -1535,26 +1403,16 @@ p <- ggplot(km_data, aes(x=time, y=estimate, color=strata)) +
         axis.title=element_blank())
 p
 
-ggsave(filename=paste0("Final_export/FigX6aConventional.pdf"), plot=p, width = 8, height = 6)
+ggsave(filename = file.path(out, "FigX6aConventional.pdf"), plot=p, width = 8, height = 6)
 
 # Heart Failure
 
-formula1 <- as.formula("Surv(event_months, HF_status) ~ HeartAge60high")
-formula2 <- as.formula("Surv(event_months, HF_status) ~ ConventionalAge60high")
+formula1 <- as.formula("Surv(followup_time, event_status) ~ HeartAge60high")
+formula2 <- as.formula("Surv(followup_time, event_status) ~ ConventionalAge60high")
 
 sub <- dataset %>% filter(HF_prev == 0)
 
-sub$event_months <- sub$HF_time - sub$protdate
-
-sub$death_before_HF <- ifelse(sub$death==1 & sub$HF_event==0 & (sub$deathdate <= sub$HF_time), 1, 0)
-
-sub$HF_status <- case_when(
-  sub$HF_event == 1 ~ "HF",
-  sub$death_before_HF == 1 ~ "Death",
-  TRUE ~ "Censor"
-)
-
-sub$HF_status <- factor(sub$HF_status, levels = c("Censor", "HF", "Death"))
+sub <- prepare_incidence(sub, "HF_time", "HF_event", "HF")
 
 model <- survfit(formula1, data = sub)
 
@@ -1578,7 +1436,7 @@ p <- ggplot(km_data, aes(x=time, y=estimate, color=strata)) +
         axis.title=element_blank())
 p
 
-ggsave(filename=paste0("Final_export/FigX6bHeart.pdf"), plot=p, width = 8, height = 6)
+ggsave(filename = file.path(out, "FigX6bHeart.pdf"), plot=p, width = 8, height = 6)
 
 model <- survfit(formula2, data = sub)
 
@@ -1602,11 +1460,62 @@ p <- ggplot(km_data, aes(x=time, y=estimate, color=strata)) +
         axis.title=element_blank())
 p
 
-ggsave(filename=paste0("Final_export/FigX6bConventional.pdf"), plot=p, width = 8, height = 6)
+ggsave(filename = file.path(out, "FigX6bConventional.pdf"), plot=p, width = 8, height = 6)
 
 # Ischaemic Heart disease
 
-b <- imp_list_qrisk[[1]]
+# The stratified incidence curves use the first completed dataset, as in
+# the original plotting code.
+load(file.path(survival_inp, "imp_data.RData"))
+a <- mice::complete(imputed_data, action = 1)
+
+qrisk_dat <- a %>%
+  rename(
+    patid = id
+  ) %>% 
+  filter(
+    IHD_prev == 0
+  )
+
+qrisk_dat$qrisk_smok <- ifelse(qrisk_dat$packyrs == 0, 1,
+                               ifelse(qrisk_dat$packyr5363 == 0 & qrisk_dat$packyrs > 0, 2,
+                                      ifelse(qrisk_dat$packyrs > 0 & qrisk_dat$packyr5363 <= 5, 3,
+                                             ifelse(qrisk_dat$packyr5363 > 5 & qrisk_dat$packyr5363 <= 10, 4, 
+                                                    ifelse(qrisk_dat$packyr5363 > 10, 5, NA))))
+)
+
+qrisk_out <- QRISK3::QRISK3_2017(
+  data = qrisk_dat,
+  patid = "patid",
+  gender = "Sex_F",
+  age = "Age60",
+  atrial_fibrillation = "AF_prev",
+  atypical_antipsy = "bnf421",
+  regular_steroid_tablets = "bnf634",
+  erectile_disfunction = "ED_prev",
+  migraine = "Migraine_prev", 
+  rheumatoid_arthritis = "RA_prev",
+  chronic_kidney_disease = "ckd345",
+  severe_mental_illness = "Severe_mental_prev",
+  systemic_lupus_erythematosis = "SLE_prev",
+  blood_pressure_treatment = "b2_5_09",
+  diabetes2 = "T2DM_prev",
+  weight = "wtn09",
+  height = "htn09_v2",
+  cholesterol_HDL_ratio = "chol_hdl",
+  std_systolic_blood_pressure = "sbp_sd",
+  systolic_blood_pressure = "sbp209",
+  smoke = "qrisk_smok",
+  townsend = "cars01_z",
+  diabetes1 = "T1DM_prev",
+  ethiniciy = "ethrisk",
+  heart_attack_relative = "fh_cvd"
+)
+
+qrisk_out <- qrisk_out %>% rename(id = patid)
+
+b <- left_join(a, qrisk_out, by = "id")
+
 
 b$qrisk20 <- ifelse(b$QRISK3_2017>20, 1, 0)
 
@@ -1614,21 +1523,11 @@ b$heart_qrisk <- ifelse(b$HeartAge60high == 0 & b$qrisk20 == 1, 1,
                         ifelse(b$HeartAge60high == 1 & b$qrisk20 == 0, 2, 
                                ifelse(b$HeartAge60high == 1 & b$qrisk20 == 1, 3, 0)))
 
-formula1 <- as.formula("Surv(event_months, IHD_status) ~ heart_qrisk")
+formula1 <- as.formula("Surv(followup_time, event_status) ~ heart_qrisk")
 
 sub <- b %>% filter(IHD_prev == 0)
 
-sub$event_months <- sub$IHD_time - sub$protdate
-
-sub$death_before_IHD <- ifelse(sub$death==1 & sub$IHD_event==0 & (sub$deathdate <= sub$IHD_time), 1, 0)
-
-sub$IHD_status <- case_when(
-  sub$IHD_event == 1 ~ "IHD",
-  sub$death_before_IHD == 1 ~ "Death",
-  TRUE ~ "Censor"
-)
-
-sub$IHD_status <- factor(sub$IHD_status, levels = c("Censor", "IHD", "Death"))
+sub <- prepare_incidence(sub, "IHD_time", "IHD_event", "IHD")
 
 model <- survfit(formula1, data = sub)
 
@@ -1641,7 +1540,7 @@ p <- ggplot(km_data, aes(x=time, y=estimate, color=strata)) +
   theme_minimal() +
   scale_color_manual(values = c("#009E73", "#4C72B0", "#DD8452", "red")) +
   scale_fill_manual(values = c("#009E73", "#4C72B0", "#DD8452", "red")) +
-  #  geom_ribbon(aes(ymin=1-conf.low, ymax=1-conf.high, fill=strata), alpha=0.3) +
+  #  geom_ribbon(aes(ymin = 1 - conf.high, ymax = 1 - conf.low, fill=strata), alpha=0.3) +
   theme(panel.grid.major = element_blank(),
         panel.grid.minor = element_blank(), 
         axis.line=element_line(color="black"),
@@ -1652,31 +1551,20 @@ p <- ggplot(km_data, aes(x=time, y=estimate, color=strata)) +
         axis.title=element_blank())
 p
 
-ggsave(filename=paste0("Final_export/FigX6cHeart.pdf"), plot=p, width = 8, height = 6)
+ggsave(filename = file.path(out, "FigX6cHeart.pdf"), plot=p, width = 8, height = 6)
 
 # COPD
 
-a <- complete(imputed_data, 1)
 
 a$lung_smok <- ifelse(a$LungAge60high == 0 & a$packyrs >= 15, 1,
                       ifelse(a$LungAge60high == 1 & a$packyrs < 15, 2, 
                              ifelse(a$LungAge60high == 1 & a$packyrs >= 15, 3, 0)))
 
-formula1 <- as.formula("Surv(event_months, COPD_status) ~ lung_smok")
+formula1 <- as.formula("Surv(followup_time, event_status) ~ lung_smok")
 
 sub <- a %>% filter(COPD_prev == 0)
 
-sub$event_months <- sub$COPD_time - sub$protdate
-
-sub$death_before_COPD <- ifelse(sub$death==1 & sub$COPD_event==0 & (sub$deathdate <= sub$COPD_time), 1, 0)
-
-sub$COPD_status <- case_when(
-  sub$COPD_event == 1 ~ "COPD",
-  sub$death_before_COPD == 1 ~ "Death",
-  TRUE ~ "Censor"
-)
-
-sub$COPD_status <- factor(sub$COPD_status, levels = c("Censor", "COPD", "Death"))
+sub <- prepare_incidence(sub, "COPD_time", "COPD_event", "COPD")
 
 model <- survfit(formula1, data = sub)
 
@@ -1689,7 +1577,7 @@ p <- ggplot(km_data, aes(x=time, y=estimate, color=strata)) +
   theme_minimal() +
   scale_color_manual(values = c("#009E73", "#4C72B0", "#DD8452", "red")) +
   scale_fill_manual(values = c("#009E73", "#4C72B0", "#DD8452", "red")) +
-  #  geom_ribbon(aes(ymin=1-conf.low, ymax=1-conf.high, fill=strata), alpha=0.3) +
+  #  geom_ribbon(aes(ymin = 1 - conf.high, ymax = 1 - conf.low, fill=strata), alpha=0.3) +
   theme(panel.grid.major = element_blank(),
         panel.grid.minor = element_blank(), 
         axis.line=element_line(color="black"),
@@ -1700,7 +1588,7 @@ p <- ggplot(km_data, aes(x=time, y=estimate, color=strata)) +
         axis.title=element_blank())
 p
 
-ggsave(filename=paste0("Final_export/FigX6dLung.pdf"), plot=p, width = 8, height = 6)
+ggsave(filename = file.path(out, "FigX6dLung.pdf"), plot=p, width = 8, height = 6)
 
 # CKD
 
@@ -1708,21 +1596,11 @@ a$kidney_ckd <- ifelse(a$KidneyAge60high == 0 & a$egfr09 < 90, 1,
                        ifelse(a$KidneyAge60high == 1 & a$egfr09 >= 90, 2, 
                               ifelse(a$KidneyAge60high == 1 & a$egfr09 < 90, 3, 0)))
 
-formula1 <- as.formula("Surv(event_months, CKD_status) ~ kidney_ckd")
+formula1 <- as.formula("Surv(followup_time, event_status) ~ kidney_ckd")
 
 sub <- a %>% filter(CKD_prev == 0)
 
-sub$event_months <- sub$CKD_time - sub$protdate
-
-sub$death_before_CKD <- ifelse(sub$death==1 & sub$CKD_event==0 & (sub$deathdate <= sub$CKD_time), 1, 0)
-
-sub$CKD_status <- case_when(
-  sub$CKD_event == 1 ~ "CKD",
-  sub$death_before_CKD == 1 ~ "Death",
-  TRUE ~ "Censor"
-)
-
-sub$CKD_status <- factor(sub$CKD_status, levels = c("Censor", "CKD", "Death"))
+sub <- prepare_incidence(sub, "CKD_time", "CKD_event", "CKD")
 
 model <- survfit(formula1, data = sub)
 
@@ -1735,7 +1613,7 @@ p <- ggplot(km_data, aes(x=time, y=estimate, color=strata)) +
   theme_minimal() +
   scale_color_manual(values = c("#009E73", "#4C72B0", "#DD8452", "red")) +
   scale_fill_manual(values = c("#009E73", "#4C72B0", "#DD8452", "red")) +
-  # geom_ribbon(aes(ymin=1-conf.low, ymax=1-conf.high, fill=strata), alpha=0.3) +
+  # geom_ribbon(aes(ymin = 1 - conf.high, ymax = 1 - conf.low, fill=strata), alpha=0.3) +
   theme(panel.grid.major = element_blank(),
         panel.grid.minor = element_blank(), 
         axis.line=element_line(color="black"),
@@ -1746,9 +1624,9 @@ p <- ggplot(km_data, aes(x=time, y=estimate, color=strata)) +
         axis.title=element_blank())
 p
 
-ggsave(filename=paste0("Final_export/FigX6eKidney.pdf"), plot=p, width = 8, height = 6)
+ggsave(filename = file.path(out, "FigX6eKidney.pdf"), plot=p, width = 8, height = 6)
 
-# COVID-19 cases
+# Timing of COVID-19 hospitalisations or deaths
 
 cases <- dataset %>% filter(COVID_event==1)
 
@@ -1764,11 +1642,4 @@ p <- ggplot(cases, aes(x = COVID_time)) +
 
 p
 
-ggsave(filename=paste0("Final_export/FigX6fCOVID.pdf"), plot=p, width = 10, height = 3)
-
-
-
-
-
-
-
+ggsave(filename = file.path(out, "FigX6fCOVID.pdf"), plot=p, width = 10, height = 3)
