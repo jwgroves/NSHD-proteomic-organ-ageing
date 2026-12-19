@@ -100,5 +100,8 @@ Each script reads `dataset_inc.RData`. The MED9 and SELENOP scripts also read `p
 
 ## UK Biobank analyses
 
-1. [8_UKB_load_and_clean_data.R](8_UKB_load_and_clean_data.R) combines precomputed organ-age gaps (`norm_age_gaps_instance_0.csv`) with the authorised baseline age, sex, alcohol, self-rated health and education extracts and the Olink brain-protein extract. Set the working directory and Olink input path in the script for the local environment. The script writes `dataset.RData`.
-2. [9_UKB_analysis.R](9_UKB_analysis.R) reads `
+8_UKB_load_and_clean_data.R combines precomputed organ-age gaps (norm_age_gaps_instance_0.csv) with the authorised baseline age, sex, alcohol, self-rated health and education extracts and the Olink brain-protein extract. Set the working directory and Olink input path in the script for the local environment. The script writes dataset.RData.
+
+9_UKB_analysis.R reads dataset.RData and the Olink brain-protein extract, named olink_brain_age_proteins.csv for this step. It writes UKB_results.xlsx with the analyses of alcohol intake and brain ageing, brain proteins, and education and Conventional ageing. The directory settings are UKB_INPUT_DIR and UKB_OUTPUT_DIR.
+
+The UK Biobank survival analyses reported in the manuscript were run in Python using lifelines. The two R scripts above cover UK Biobank data preparation and the life-course exposure and organ-age comparisons.
