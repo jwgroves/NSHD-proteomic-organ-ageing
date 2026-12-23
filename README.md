@@ -42,7 +42,7 @@ The R analyses used R 4.4.1 (2024-06-14 ucrt). The table lists the package versi
 
 ### Python
 
-The study environment recorded Python 3.8. For a fresh installation, the [OrganAge package documentation](https://github.com/hamiltonoh/organage#system-requirements) specifies Python 3.9–3.10 and scikit-learn 1.0.2 for the trained models. Run the following command in a terminal with the appropriate environment activated.
+For a fresh installation, the [OrganAge package documentation](https://github.com/hamiltonoh/organage#system-requirements) specifies scikit-learn 1.0.2 for the trained models. Run the following command in a terminal with the appropriate environment activated.
 
 ```bash
 python -m pip install organage "scikit-learn==1.0.2"
